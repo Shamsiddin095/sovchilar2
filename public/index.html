@@ -1,0 +1,1226 @@
+
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#ffffff">
+
+    <title>ChatMe — Yangi insonlar, yangi suhbatlar</title>
+
+    <meta
+        name="description"
+        content="ChatMe — yangi insonlar bilan tanishing, suhbat boshlang va yangi do'stlar orttiring."
+    >
+
+    <link rel="stylesheet" href="style.css">
+
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    >
+</head>
+
+<body>
+
+<!-- ======================================
+     KIRISH VA RO'YXATDAN O'TISH MODALI
+======================================= -->
+
+<div class="auth-modal-overlay" id="authModal" hidden>
+    <div class="auth-modal">
+
+        <button
+            type="button"
+            class="auth-modal-close"
+            id="closeAuthModal"
+            aria-label="Yopish"
+        >×</button>
+
+        <h2 id="authModalTitle">Ro'yxatdan o'tish</h2>
+
+        <p id="authModalDescription">
+            ChatMe'ga qo'shiling va yangi insonlar bilan tanishing.
+        </p>
+
+        <!-- RO'YXATDAN O'TISH -->
+        <form id="registerForm" enctype="multipart/form-data">
+
+            <label>Login</label>
+            <input
+                name="username"
+                type="text"
+                minlength="3"
+                maxlength="30"
+                pattern="[A-Za-z0-9_]+"
+                required
+                placeholder="Masalan: ali_2000"
+                autocomplete="username"
+            >
+
+            <label>Parol</label>
+            <input
+                name="password"
+                type="password"
+                minlength="8"
+                required
+                placeholder="Kamida 8 ta belgi"
+                autocomplete="new-password"
+            >
+
+            <label>Ismingiz</label>
+            <input
+                name="name"
+                type="text"
+                maxlength="60"
+                required
+                autocomplete="name"
+            >
+
+            <label>Tug'ilgan sana</label>
+            <input
+                name="birthDate"
+                type="date"
+                required
+            >
+
+            <label>Jinsingiz</label>
+            <select name="gender" required>
+                <option value="">Tanlang</option>
+                <option value="male">Erkak</option>
+                <option value="female">Ayol</option>
+            </select>
+
+            <label>Viloyat</label>
+            <select name="region" id="registerRegion" required>
+                <option value="">Viloyatni tanlang</option>
+                <option>Toshkent shahri</option>
+                <option>Toshkent viloyati</option>
+                <option>Samarqand</option>
+                <option>Buxoro</option>
+                <option>Andijon</option>
+                <option>Farg'ona</option>
+                <option>Namangan</option>
+                <option>Qashqadaryo</option>
+                <option>Surxondaryo</option>
+                <option>Xorazm</option>
+                <option>Navoiy</option>
+                <option>Jizzax</option>
+                <option>Sirdaryo</option>
+                <option>Qoraqalpog'iston</option>
+            </select>
+
+            <label>Shahar yoki tuman</label>
+            <input
+                name="city"
+                type="text"
+                maxlength="80"
+                required
+                placeholder="Masalan: Chilonzor"
+            >
+
+            <label>Profil rasmi</label>
+            <input
+                name="avatar"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+            >
+
+            <label>Qiziqishlaringiz</label>
+
+            <div class="interest-choices">
+                <label><input type="checkbox" name="interests" value="Sport"> Sport</label>
+                <label><input type="checkbox" name="interests" value="Musiqa"> Musiqa</label>
+                <label><input type="checkbox" name="interests" value="Sayohat"> Sayohat</label>
+                <label><input type="checkbox" name="interests" value="Kitob"> Kitob</label>
+                <label><input type="checkbox" name="interests" value="IT"> IT</label>
+                <label><input type="checkbox" name="interests" value="Kino"> Kino</label>
+                <label><input type="checkbox" name="interests" value="Biznes"> Biznes</label>
+                <label><input type="checkbox" name="interests" value="San'at"> San'at</label>
+            </div>
+
+            <button
+                type="submit"
+                class="auth-submit-button"
+                id="authSubmitButton"
+            >
+                Ro'yxatdan o'tish
+            </button>
+
+        </form>
+
+        <!-- KIRISH -->
+        <form id="loginForm" hidden>
+
+            <label>Login</label>
+            <input
+                name="username"
+                type="text"
+                required
+                autocomplete="username"
+            >
+
+            <label>Parol</label>
+            <input
+                name="password"
+                type="password"
+                required
+                autocomplete="current-password"
+            >
+
+            <button type="submit" class="auth-submit-button">
+                Kirish
+            </button>
+
+        </form>
+
+        <p class="auth-switch">
+            <span id="authSwitchText">Hisobingiz bormi?</span>
+            <button type="button" id="switchAuthMode">Kirish</button>
+        </p>
+
+    </div>
+</div>
+
+
+<!-- ======================================
+     ASOSIY ILOVA
+======================================= -->
+
+<div class="app-container">
+
+    <!-- ======================================
+         CHAP PANEL
+    ======================================= -->
+
+    <aside class="sidebar">
+
+        <!-- SIDEBAR HEADER -->
+        <div class="sidebar-header">
+
+            <a href="#" class="logo">
+                <span class="logo-icon">
+                    <i class="fa-solid fa-comments"></i>
+                </span>
+                <span class="logo-text">ChatMe</span>
+            </a>
+
+        </div>
+
+
+        <!-- SHAXSIY HISOB -->
+        <div class="my-account">
+
+            <div class="my-avatar">
+                <img
+                    src="https://placehold.co/100x100/e9e5ff/6d5dfc?text=ME"
+                    alt="Mening profil rasmim"
+                    id="myAvatar"
+                >
+                <span class="online-indicator"></span>
+            </div>
+
+            <div class="my-account-info">
+                <h3 id="myName">Mening profilim</h3>
+                <span class="account-status">Profilim</span>
+            </div>
+
+            <button
+                class="icon-button"
+                id="myProfileButton"
+                aria-label="Profilim"
+            >
+                <i class="fa-solid fa-chevron-right"></i>
+            </button>
+
+        </div>
+
+
+        <!-- QIDIRUV -->
+        <div class="search-container">
+
+            <div class="search-box">
+
+                <i class="fa-solid fa-magnifying-glass"></i>
+
+                <input
+                    type="search"
+                    id="globalSearch"
+                    placeholder="Ism yoki qiziqish bo'yicha qidirish..."
+                    autocomplete="off"
+                >
+
+                <button
+                    class="clear-search"
+                    id="clearSearch"
+                    aria-label="Qidiruvni tozalash"
+                    hidden
+                >
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+
+            </div>
+
+        </div>
+
+
+        
+<!-- TABLAR -->
+<div class="sidebar-tabs" role="tablist">
+
+    <button
+        class="sidebar-tab active"
+        id="peopleTab"
+        role="tab"
+        aria-selected="true"
+        aria-controls="peoplePanel"
+        data-tab="people"
+    >
+        <i class="fa-solid fa-comments"></i>
+        Barcha
+        <span class="unread-count" id="totalUnreadCount" hidden>0</span>
+    </button>
+
+    <button
+        class="sidebar-tab"
+        id="blockedTab"
+        role="tab"
+        aria-selected="false"
+        aria-controls="blockedPanel"
+        data-tab="blocked"
+    >
+        <i class="fa-solid fa-user-lock"></i>
+        Bloklanganlar
+        <span class="unread-count" id="blockedCount" hidden>0</span>
+    </button>
+
+</div>
+
+
+<!-- BARCHA FOYDALANUVCHILAR VA SUHBATLAR -->
+<section
+    class="sidebar-content active"
+    id="peoplePanel"
+    role="tabpanel"
+    aria-labelledby="peopleTab"
+>
+
+    <div class="filter-toolbar">
+
+        <div class="section-heading">
+            <h2>Barcha insonlar</h2>
+            <span id="peopleCount">0</span>
+        </div>
+
+        <button
+            class="filter-button"
+            id="filterButton"
+            aria-label="Filtrlar"
+        >
+            <i class="fa-solid fa-sliders"></i>
+            Filtr
+        </button>
+
+    </div>
+
+
+    <!-- ONLINE FOYDALANUVCHILAR -->
+    <div class="online-users-section">
+
+        <div class="section-heading">
+            <h3>Onlayn</h3>
+            <span id="onlineCount">0</span>
+        </div>
+
+        <div class="online-users" id="onlineUsers"></div>
+
+    </div>
+
+
+    <!-- YAGONA RO'YXAT -->
+    <div class="people-list" id="peopleList">
+
+        <div class="list-placeholder" id="peoplePlaceholder">
+
+            <i class="fa-solid fa-users"></i>
+
+            <h3>Yangi insonlarni kashf eting</h3>
+
+            <p>
+                Bu yerda tanishish mumkin bo'lgan
+                foydalanuvchilar va suhbatlaringiz ko'rinadi.
+            </p>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+        <!-- BLOKLANGANLAR PANELI -->
+        <section
+            class="sidebar-content"
+            id="blockedPanel"
+            role="tabpanel"
+            aria-labelledby="blockedTab"
+            hidden
+        >
+
+            <div class="section-heading">
+                <h2>Bloklangan foydalanuvchilar</h2>
+            </div>
+
+            <div class="blocked-list" id="blockedList">
+
+                <div class="list-placeholder" id="blockedPlaceholder">
+
+                    <i class="fa-solid fa-user-lock"></i>
+
+                    <h3>Bloklanganlar yo'q</h3>
+
+                    <p>
+                        Siz bloklagan foydalanuvchilar shu yerda ko'rinadi.
+                    </p>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- SIDEBAR FOOTER -->
+        <div class="sidebar-footer">
+
+            <!-- SOZLAMALAR VA MAXFIYLIK -->
+            <div class="sidebar-extra-actions">
+
+                <button
+                    type="button"
+                    class="icon-button"
+                    id="settingsButton"
+                    aria-label="Sozlamalar"
+                >
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+
+                <button
+                    type="button"
+                    class="icon-button"
+                    id="privacyButton"
+                    aria-label="Maxfiylik"
+                >
+                    <i class="fa-solid fa-shield-halved"></i>
+                </button>
+
+            </div>
+
+
+            <!-- AUTH TUGMALARI -->
+            <div class="auth-actions" id="authActions">
+
+                <button
+                    type="button"
+                    class="auth-login-button"
+                    id="openLoginButton"
+                >
+                    Kirish
+                </button>
+
+                <button
+                    type="button"
+                    class="auth-register-button"
+                    id="openRegisterButton"
+                >
+                    Ro'yxatdan o'tish
+                </button>
+
+            </div>
+
+
+            <!-- TIZIMGA KIRGAN FOYDALANUVCHI -->
+            <div class="auth-user" id="authUser" hidden>
+
+                <span id="authUserName"></span>
+
+                <button type="button" id="logoutButton">
+                    Chiqish
+                </button>
+
+            </div>
+
+        </div>
+
+    </aside>
+
+
+    <!-- ======================================
+         MARKAZIY CHAT PANELI
+    ======================================= -->
+
+    <main class="chat-main" id="chatMain">
+
+        <!-- CHAT HEADER -->
+        <header class="chat-header" id="chatHeader" hidden>
+
+            <div class="chat-user-info">
+
+                <button
+                    class="mobile-back-button"
+                    id="mobileBackButton"
+                    aria-label="Orqaga"
+                >
+                    <i class="fa-solid fa-arrow-left"></i>
+                </button>
+
+                <div class="chat-avatar">
+
+                    <img
+                        src=""
+                        alt="Suhbatdosh rasmi"
+                        id="chatUserAvatar"
+                    >
+
+                    <span
+                        class="online-indicator"
+                        id="chatOnlineIndicator"
+                        hidden
+                    ></span>
+
+                </div>
+
+                <div class="chat-user-details">
+                    <h2 id="chatUserName">Foydalanuvchi</h2>
+                    <span id="chatUserStatus">Offline</span>
+                </div>
+
+            </div>
+
+            <div class="chat-header-actions">
+<button
+    class="icon-button mobile-profile-button"
+    id="openProfilePanelButton"
+    type="button"
+    aria-label="Profil ma'lumotlarini ko'rish"
+>
+    <i class="fa-solid fa-circle-info"></i>
+</button>
+                <button
+                    class="icon-button"
+                    id="searchMessagesButton"
+                    aria-label="Xabarlarni qidirish"
+                >
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                </button>
+
+                <button
+                    class="icon-button"
+                    id="callButton"
+                    aria-label="Qo'ng'iroq"
+                >
+                    <i class="fa-solid fa-phone"></i>
+                </button>
+
+                <button
+                    class="icon-button"
+                    id="chatMoreButton"
+                    aria-label="Qo'shimcha amallar"
+                >
+                    <i class="fa-solid fa-ellipsis-vertical"></i>
+                </button>
+
+            </div>
+
+        </header>
+
+
+        <!-- XABAR QIDIRUVI -->
+        <div class="message-search-bar" id="messageSearchBar" hidden>
+
+            <i class="fa-solid fa-magnifying-glass"></i>
+
+            <input
+                type="search"
+                id="messageSearchInput"
+                placeholder="Suhbat ichidan qidirish..."
+            >
+
+            <button
+                id="closeMessageSearch"
+                aria-label="Yopish"
+            >
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+        </div>
+
+
+        <!-- XABARLAR TARIXI -->
+        <section
+            class="messages-container"
+            id="messagesContainer"
+            aria-label="Xabarlar tarixi"
+            hidden
+        >
+
+            <div class="messages-list" id="messagesList"></div>
+
+        </section>
+
+
+        <!-- BOSHLANG'ICH OYNA -->
+        <section class="welcome-screen" id="welcomeScreen">
+
+            <div class="welcome-content">
+
+                <div class="welcome-icon">
+                    <i class="fa-solid fa-comments"></i>
+                </div>
+
+                <h1>Yangi suhbatlar shu yerdan boshlanadi</h1>
+
+                <p>
+                    Odamlar ro'yxatidan o'zingizga qiziq bo'lgan
+                    insonni tanlang va suhbatni boshlang.
+                </p>
+
+                <div class="welcome-features">
+
+                    <div>
+                        <i class="fa-solid fa-user-plus"></i>
+                        <span>Yangi insonlar</span>
+                    </div>
+
+                    <div>
+                        <i class="fa-solid fa-message"></i>
+                        <span>Erkin suhbat</span>
+                    </div>
+
+                    <div>
+                        <i class="fa-solid fa-lock"></i>
+                        <span>Shaxsiy yozishmalar</span>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- XABAR TANLASH PANELI -->
+        <div id="messageSelectionBar" hidden>
+
+            <span>
+                Tanlangan:
+                <strong id="selectedMessageCount">0</strong>
+            </span>
+
+            <div class="message-selection-actions">
+
+                <button
+                    id="deleteSelectedMessagesButton"
+                    type="button"
+                >
+                    <i class="fa-solid fa-trash"></i>
+                    O'chirish
+                </button>
+
+                <button
+                    id="cancelMessageSelectionButton"
+                    type="button"
+                >
+                    Bekor qilish
+                </button>
+
+            </div>
+
+        </div>
+
+
+        <!-- XABAR YOZISH -->
+        <footer class="message-composer" id="messageComposer" hidden>
+
+            <div
+                class="typing-indicator"
+                id="typingIndicator"
+                hidden
+            >
+                Suhbatdoshingiz yozmoqda...
+            </div>
+
+            <div class="composer-toolbar">
+
+                <button
+                    class="icon-button"
+                    id="attachImageButton"
+                    aria-label="Rasm biriktirish"
+                >
+                    <i class="fa-regular fa-image"></i>
+                </button>
+
+                <input
+                    type="file"
+                    id="imageUploadInput"
+                    accept="image/jpeg,image/png,image/webp"
+                    hidden
+                >
+
+                <button
+                    class="icon-button"
+                    id="emojiButton"
+                    aria-label="Emoji"
+                >
+                    <i class="fa-regular fa-face-smile"></i>
+                </button>
+
+              
+
+            </div>
+
+            <!-- EMOJI PANEL -->
+<div class="emoji-picker" id="emojiPicker" hidden>
+    <div class="emoji-categories" id="emojiCategories">
+        <button type="button" data-category="faces">😀</button>
+        <button type="button" data-category="hearts">❤️</button>
+        <button type="button" data-category="hands">👋</button>
+        <button type="button" data-category="animals">🐱</button>
+        <button type="button" data-category="food">🍔</button>
+        <button type="button" data-category="activities">⚽</button>
+        <button type="button" data-category="travel">🚗</button>
+        <button type="button" data-category="objects">💡</button>
+    </div>
+
+    <div class="emoji-grid" id="emojiGrid"></div>
+</div>
+
+            <div class="message-input-wrapper">
+
+                <textarea
+                    id="messageInput"
+                    placeholder="Xabar yozing..."
+                    rows="1"
+                    maxlength="5000"
+                    aria-label="Xabar matni"
+                ></textarea>
+
+                <span class="message-limit" id="messageLength">0/5000</span>
+
+            </div>
+
+            <button
+                class="send-button"
+                id="sendMessageButton"
+                aria-label="Xabar yuborish"
+                disabled
+            >
+                <i class="fa-solid fa-paper-plane"></i>
+            </button>
+
+        </footer>
+
+    </main>
+
+
+    <!-- ======================================
+         O'NG PROFIL PANELI
+    ======================================= -->
+
+    <aside class="profile-panel" id="profilePanel">
+
+        <div class="profile-panel-header">
+
+            <h2>Profil haqida</h2>
+
+            <button
+                class="icon-button"
+                id="closeProfilePanel"
+                aria-label="Profil panelini yopish"
+            >
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+        </div>
+
+
+        <!-- PROFIL MA'LUMOTLARI -->
+        <div class="profile-content" id="profileContent" hidden>
+
+            <div class="profile-cover">
+
+                <img
+                    src=""
+                    alt="Foydalanuvchi fotosurati"
+                    id="profileMainPhoto"
+                >
+
+                <span
+                    class="profile-online-badge"
+                    id="profileOnlineStatus"
+                    hidden
+                >
+                    Online
+                </span>
+
+            </div>
+
+            <div class="profile-identity">
+
+                <h2 id="profileName">Foydalanuvchi</h2>
+
+                <p id="profileAgeLocation">
+                    Yosh · Hudud
+                </p>
+
+            </div>
+
+            <div class="profile-action-buttons">
+
+                
+
+                <button
+                    class="icon-button"
+                    id="profileMoreButton"
+                    aria-label="Profil amallari"
+                >
+                    <i class="fa-solid fa-ellipsis"></i>
+                </button>
+
+            </div>
+
+            <div class="profile-divider"></div>
+
+
+            <section class="profile-section">
+                <h3>Men haqimda</h3>
+                <p id="profileBio">
+                    Foydalanuvchi hali o'zi haqida ma'lumot kiritmagan.
+                </p>
+            </section>
+
+
+            <section class="profile-section">
+                <h3>Joylashuv</h3>
+
+                <div class="profile-detail">
+                    <i class="fa-solid fa-location-dot"></i>
+                    <span id="profileLocation">O'zbekiston</span>
+                </div>
+            </section>
+
+
+            <section class="profile-section">
+                <h3>Qiziqishlar</h3>
+                <div class="interest-tags" id="profileInterests"></div>
+            </section>
+
+
+            <section class="profile-section">
+                <h3>Tillar</h3>
+
+                <div class="profile-detail">
+                    <i class="fa-solid fa-language"></i>
+                    <span id="profileLanguages">O'zbek tili</span>
+                </div>
+            </section>
+
+
+            <section class="profile-section">
+                <h3>Tanishuv maqsadi</h3>
+                <p id="profileIntention">Do'stlik va suhbat</p>
+            </section>
+
+
+            <div class="profile-safety-actions">
+
+            
+
+                <button id="blockUserButton">
+                    <i class="fa-solid fa-ban"></i>
+                    Bloklash
+                </button>
+
+            </div>
+
+        </div>
+
+
+        <!-- PROFIL TANLANMAGAN -->
+        <div class="profile-empty-state" id="profileEmptyState">
+
+            <i class="fa-regular fa-user"></i>
+
+            <h3>Profil tanlanmagan</h3>
+
+            <p>
+                Foydalanuvchi haqida ma'lumotlarni ko'rish
+                uchun chap tomondan biror insonni tanlang.
+            </p>
+
+        </div>
+
+    </aside>
+
+</div>
+
+
+<!-- ======================================
+     FILTRLAR MODALI
+======================================= -->
+
+<div class="modal-overlay" id="filterModal" hidden>
+
+    <div class="modal-content">
+
+        <div class="modal-header">
+
+            <h2>Odamlarni filtrlash</h2>
+
+            <button
+                class="icon-button"
+                id="closeFilterModal"
+                aria-label="Yopish"
+            >
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+        </div>
+
+        <form id="filterForm">
+
+            <div class="form-group">
+
+                <label for="filterGender">Jinsi</label>
+
+                <select id="filterGender" name="gender">
+                    <option value="">Barchasi</option>
+                    <option value="male">Erkak</option>
+                    <option value="female">Ayol</option>
+                </select>
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="filterAgeMin">Yosh oralig'i</label>
+
+                <div class="age-range">
+
+                    <input
+                        type="number"
+                        id="filterAgeMin"
+                        name="ageMin"
+                        min="18"
+                        max="100"
+                        placeholder="18"
+                    >
+
+                    <span>dan</span>
+
+                    <input
+                        type="number"
+                        id="filterAgeMax"
+                        name="ageMax"
+                        min="18"
+                        max="100"
+                        placeholder="100"
+                    >
+
+                    <span>gacha</span>
+
+                </div>
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="filterRegion">Viloyat</label>
+
+                <select id="filterRegion" name="region">
+
+                    <option value="">Barcha hududlar</option>
+
+                    <option value="Toshkent shahri">Toshkent shahri</option>
+                    <option value="Toshkent viloyati">Toshkent viloyati</option>
+                    <option value="Samarqand">Samarqand</option>
+                    <option value="Buxoro">Buxoro</option>
+                    <option value="Andijon">Andijon</option>
+                    <option value="Farg'ona">Farg'ona</option>
+                    <option value="Namangan">Namangan</option>
+                    <option value="Qashqadaryo">Qashqadaryo</option>
+                    <option value="Surxondaryo">Surxondaryo</option>
+                    <option value="Xorazm">Xorazm</option>
+                    <option value="Navoiy">Navoiy</option>
+                    <option value="Jizzax">Jizzax</option>
+                    <option value="Sirdaryo">Sirdaryo</option>
+                    <option value="Qoraqalpog'iston">Qoraqalpog'iston</option>
+
+                </select>
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="filterDistrict">Tuman yoki shahar</label>
+
+                <select id="filterDistrict" name="district" disabled>
+                    <option value="">Avval viloyatni tanlang</option>
+                </select>
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="filterIntention">Tanishuv maqsadi</label>
+
+                <select id="filterIntention" name="intention">
+                    <option value="">Barchasi</option>
+                    <option value="friendship">Do'stlik</option>
+                    <option value="communication">Suhbat</option>
+                    <option value="serious">Jiddiy munosabat</option>
+                </select>
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="filterLanguage">Til</label>
+
+                <select id="filterLanguage" name="language">
+                    <option value="">Barcha tillar</option>
+                    <option value="uz">O'zbek</option>
+                    <option value="ru">Rus</option>
+                    <option value="en">Ingliz</option>
+                </select>
+
+            </div>
+
+
+            <div class="modal-actions">
+
+                <button
+                    type="reset"
+                    class="secondary-button"
+                    id="resetFilters"
+                >
+                    Tozalash
+                </button>
+
+                <button type="submit" class="primary-button">
+                    Natijalarni ko'rish
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</div>
+
+
+<!-- ======================================
+     SHAXSIY PROFILNI TAHRIRLASH MODALI
+======================================= -->
+
+<div class="modal-overlay" id="editProfileModal" hidden>
+
+    <div class="modal-content">
+
+        <div class="modal-header">
+
+            <h2>Profilimni tahrirlash</h2>
+
+            <button
+                type="button"
+                class="icon-button"
+                id="closeEditProfileModal"
+                aria-label="Yopish"
+            >
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+        </div>
+
+        <form id="editProfileForm" enctype="multipart/form-data">
+
+            <div class="form-group">
+                <label for="editProfileName">Ismingiz</label>
+                <input
+                    type="text"
+                    id="editProfileName"
+                    name="name"
+                    maxlength="60"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="editProfileAge">Yoshingiz</label>
+                <input
+                    type="number"
+                    id="editProfileAge"
+                    name="age"
+                    min="18"
+                    max="100"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="editProfileGender">Jinsingiz</label>
+                <select id="editProfileGender" name="gender" required>
+                    <option value="male">Erkak</option>
+                    <option value="female">Ayol</option>
+                    <option value="other">Boshqa</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="editProfileRegion">Viloyat</label>
+                <select id="editProfileRegion" name="region" required>
+                    <option value="">Viloyatni tanlang</option>
+                    <option value="Toshkent shahri">Toshkent shahri</option>
+                    <option value="Toshkent viloyati">Toshkent viloyati</option>
+                    <option value="Samarqand">Samarqand</option>
+                    <option value="Buxoro">Buxoro</option>
+                    <option value="Andijon">Andijon</option>
+                    <option value="Farg'ona">Farg'ona</option>
+                    <option value="Namangan">Namangan</option>
+                    <option value="Qashqadaryo">Qashqadaryo</option>
+                    <option value="Surxondaryo">Surxondaryo</option>
+                    <option value="Xorazm">Xorazm</option>
+                    <option value="Navoiy">Navoiy</option>
+                    <option value="Jizzax">Jizzax</option>
+                    <option value="Sirdaryo">Sirdaryo</option>
+                    <option value="Qoraqalpog'iston">Qoraqalpog'iston</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="editProfileDistrict">Shahar yoki tuman</label>
+                <input
+                    type="text"
+                    id="editProfileDistrict"
+                    name="district"
+                    maxlength="100"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="editProfileBio">Men haqimda</label>
+                <textarea
+                    id="editProfileBio"
+                    name="bio"
+                    maxlength="1000"
+                    rows="4"
+                ></textarea>
+            </div>
+
+            <div class="form-group">
+                <label for="editProfileInterests">
+                    Qiziqishlar (vergul bilan ajrating)
+                </label>
+                <input
+                    type="text"
+                    id="editProfileInterests"
+                    name="interests"
+                    placeholder="Sport, Musiqa, Sayohat"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="editProfileLanguages">
+                    Tillar (vergul bilan ajrating)
+                </label>
+                <input
+                    type="text"
+                    id="editProfileLanguages"
+                    name="languages"
+                    placeholder="O'zbek, Rus, Ingliz"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="editProfileIntention">Tanishuv maqsadi</label>
+                <select id="editProfileIntention" name="intention" required>
+                    <option value="friendship">Do'stlik</option>
+                    <option value="communication">Suhbat</option>
+                    <option value="serious">Jiddiy munosabat</option>
+                    <option value="other">Boshqa</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="editProfileAvatar">Profil rasmi</label>
+                <input
+                    type="file"
+                    id="editProfileAvatar"
+                    name="avatar"
+                    accept="image/jpeg,image/png,image/webp"
+                >
+            </div>
+
+            <button
+                type="submit"
+                class="auth-submit-button"
+                id="saveProfileButton"
+            >
+                Saqlash
+            </button>
+
+        </form>
+
+    </div>
+
+</div>
+
+
+<!-- ======================================
+     XABARNOMALAR
+======================================= -->
+
+<div
+    class="notification-container"
+    id="notificationContainer"
+    aria-live="polite"
+    aria-atomic="true"
+></div>
+
+
+<!-- ======================================
+     JAVASCRIPT
+======================================= -->
+<script>
+    const socketScript = document.createElement("script");
+
+    const isLocalhost =
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1";
+
+    socketScript.src = isLocalhost
+        ? "http://127.0.0.1:5000/socket.io/socket.io.js"
+        : "/socket.io/socket.io.js";
+
+    socketScript.onload = () => {
+        const mainScript = document.createElement("script");
+        mainScript.src = "/main.js";
+        document.body.appendChild(mainScript);
+    };
+
+    socketScript.onerror = () => {
+        console.error("Socket.IO kutubxonasini yuklab bo'lmadi.");
+    };
+
+    document.body.appendChild(socketScript);
+</script>
+
+</body>
+</html>

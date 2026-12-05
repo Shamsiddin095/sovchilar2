@@ -1,0 +1,19 @@
+
+# Maxfiy sozlamalar
+.env
+.env.*
+
+# Node.js
+node_modules/
+
+# Log fayllari
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Operatsion tizim
+.DS_Store
+Thumbs.db
+
+# Vaqtinchalik fayllar
+*.log
