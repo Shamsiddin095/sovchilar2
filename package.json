@@ -1,3 +1,4 @@
+
 {
   "name": "tanishuv",
   "version": "1.0.0",
@@ -15,6 +16,9 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "overrides": {
+    "htmlparser2": "10.1.0"
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
