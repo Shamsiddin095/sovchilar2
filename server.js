@@ -1,21 +1,29 @@
 
 "use strict";
 
-require("dotenv").config();
+import "dotenv/config";
 
-const express = require("express");
-const http = require("http");
-const mongoose = require("mongoose");
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-const cookieParser = require("cookie-parser");
-const cors = require("cors");
-const helmet = require("helmet");
-const rateLimit = require("express-rate-limit");
-const multer = require("multer");
-const sharp = require("sharp");
-const sanitizeHtml = require("sanitize-html");
-const { Server } = require("socket.io");
+import express from "express";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
+import multer from "multer";
+import sharp from "sharp";
+import sanitizeHtml from "sanitize-html";
+import { Server } from "socket.io";
+
+// ES Module uchun __dirname muqobili
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 
 // ======================================================
 // 1. CONFIGURATION
@@ -764,7 +772,7 @@ app.post(
         const email = normalizeEmail(req.body.email);
         const phone = cleanText(req.body.phone, 30);
         const username = cleanText(req.body.username, 30).toLowerCase();
-        const path = require("path");
+      
         if (!name || !password || !age || !gender || !region) {
             return sendError(res, 400, "Majburiy maydonlarni to'ldiring.");
         }
@@ -1980,7 +1988,8 @@ async function shutdown(signal) {
 // Vercel serverni o'zi boshqaradi.
 // Lokal kompyuterda esa mustaqil ishga tushiramiz.
 
-module.exports = server;
+
+export default server;
 
 if (!process.env.VERCEL) {
     process.once("SIGINT", () => shutdown("SIGINT"));
@@ -1988,3 +1997,4 @@ if (!process.env.VERCEL) {
 
     startServer();
 }
+
