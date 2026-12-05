@@ -102,6 +102,11 @@ app.use(cors({
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 app.use(cookieParser());
+// Lokal serverda frontend fayllarini chiqarish.
+// Vercel public papkani o'zi CDN orqali xizmat qiladi.
+if (!process.env.VERCEL) {
+    app.use(express.static(path.join(__dirname, "public")));
+}
 
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -124,7 +129,8 @@ const apiLimiter = rateLimit({
 app.use("/api", apiLimiter);
 
 // Har bir HTTP so'rovidan oldin MongoDB ulanishini tekshiramiz.
-app.use((req, res, next) => {
+// Faqat API so'rovlari uchun MongoDB ulanishini tekshiramiz.
+app.use("/api", (req, res, next) => {
     connectDB()
         .then(() => next())
         .catch(next);
@@ -758,7 +764,7 @@ app.post(
         const email = normalizeEmail(req.body.email);
         const phone = cleanText(req.body.phone, 30);
         const username = cleanText(req.body.username, 30).toLowerCase();
-
+        const path = require("path");
         if (!name || !password || !age || !gender || !region) {
             return sendError(res, 400, "Majburiy maydonlarni to'ldiring.");
         }
@@ -1910,15 +1916,8 @@ app.use((err, req, res, next) => {
     });
 });
 
-// ======================================================
-// 16. START SERVER
-// ======================================================
 
-// ======================================================
-// 16. START SERVER
-// ======================================================
-
-// ======================================================
+ // ======================================================
 // 16. START SERVER — LOCAL + VERCEL
 // ======================================================
 
@@ -1943,8 +1942,7 @@ async function startServer() {
     }
 }
 
-
-// Serverni faqat lokal muhitda to'xtatish.
+// Lokal serverni xavfsiz to'xtatish.
 async function shutdown(signal) {
     if (isShuttingDown) return;
 
@@ -1979,9 +1977,8 @@ async function shutdown(signal) {
     }
 }
 
-
-// Vercel HTTP server va Socket.IO serverni ishlatadi.
-// Lokal muhitda esa odatdagidek server.listen() ishlaydi.
+// Vercel serverni o'zi boshqaradi.
+// Lokal kompyuterda esa mustaqil ishga tushiramiz.
 
 module.exports = server;
 
@@ -1989,50 +1986,5 @@ if (!process.env.VERCEL) {
     process.once("SIGINT", () => shutdown("SIGINT"));
     process.once("SIGTERM", () => shutdown("SIGTERM"));
 
-    
+    startServer();
 }
-// Serverni xavfsiz to'xtatish
-async function shutdown(signal) {
-    if (isShuttingDown) return;
-
-    isShuttingDown = true;
-
-    console.log(`\n${signal} signali qabul qilindi.`);
-    console.log("Server to'xtatilmoqda...");
-
-    try {
-        // Avval Socket.IO va HTTP serverni yopamiz.
-        await new Promise(resolve => {
-            io.close(resolve);
-        });
-
-        // Server yopilgach, qolgan online foydalanuvchilarni offline qilamiz.
-        await User.updateMany(
-            { isOnline: true },
-            {
-                $set: {
-                    isOnline: false,
-                    lastSeen: new Date()
-                }
-            }
-        );
-
-        // Eng oxirida MongoDB ulanishini yopamiz.
-        await mongoose.disconnect();
-
-        console.log("MongoDB ulanishi yopildi.");
-        console.log("Server muvaffaqiyatli to'xtatildi.");
-
-        process.exit(0);
-
-    } catch (error) {
-        console.error("Serverni to'xtatishda xatolik:", error);
-        process.exit(1);
-    }
-}
-
-process.once("SIGINT", () => shutdown("SIGINT"));
-process.once("SIGTERM", () => shutdown("SIGTERM"));
-
-startServer();
-

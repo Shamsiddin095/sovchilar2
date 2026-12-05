@@ -251,7 +251,7 @@ const APP_CONFIG = {
 
     storageKey: "muloq_frontend_v1",
     maxMessageLength: 5000,
-    maxImageSize: 5 * 1024 * 1024,
+    maxImageSize: 4 * 1024 * 1024,
     defaultAvatar: "https://placehold.co/100x100/e9e5ff/7357f5?text=User",
 
     endpoints: {
