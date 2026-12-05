@@ -1,8 +1,12 @@
+
 {
   "name": "tanishuv",
   "version": "1.0.0",
   "description": "Uzbekistan-focused real-time dating messenger",
   "main": "server.js",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "nodemon ./server.js",
     "start": "node ./server.js",
