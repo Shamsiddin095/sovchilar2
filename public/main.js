@@ -1458,7 +1458,7 @@ showNotification("Hisobingizga muvaffaqiyatli kirdingiz!");
 initializeSocketConnection();
 await loadUsersFromServer();
 
-await loadUsersFromServer();
+
     } catch (error) {
         console.error("Login error:", error);
 

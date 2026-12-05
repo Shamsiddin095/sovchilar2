@@ -68,7 +68,9 @@ async function connectDB() {
     return dbConnectionPromise;
 }
 
-const FRONTEND_ORIGIN = (process.env.FRONTEND_ORIGIN || "http://127.0.0.1:5500")
+const FRONTEND_ORIGIN = (
+    process.env.FRONTEND_ORIGIN || "http://127.0.0.1:5000"
+)
     .split(",")
     .map(value => value.trim());
 

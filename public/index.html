@@ -1198,29 +1198,9 @@
 <!-- ======================================
      JAVASCRIPT
 ======================================= -->
-<script>
-    const socketScript = document.createElement("script");
 
-    const isLocalhost =
-        window.location.hostname === "localhost" ||
-        window.location.hostname === "127.0.0.1";
-
-    socketScript.src = isLocalhost
-        ? "http://127.0.0.1:5000/socket.io/socket.io.js"
-        : "/socket.io/socket.io.js";
-
-    socketScript.onload = () => {
-        const mainScript = document.createElement("script");
-        mainScript.src = "/main.js";
-        document.body.appendChild(mainScript);
-    };
-
-    socketScript.onerror = () => {
-        console.error("Socket.IO kutubxonasini yuklab bo'lmadi.");
-    };
-
-    document.body.appendChild(socketScript);
-</script>
+<script src="/socket.io/socket.io.js"></script>
+<script src="./main.js"></script>
 
 </body>
 </html>
