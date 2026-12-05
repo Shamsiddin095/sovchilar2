@@ -1,4 +1,3 @@
-
 {
   "name": "tanishuv",
   "version": "1.0.0",
@@ -30,7 +29,7 @@
     "mongoose": "^9.13.2",
     "morgan": "^1.12.1",
     "multer": "^2.5.0",
-    "sanitize-html": "^2.18.2",
+    "sanitize-html": "2.17.4",
     "sharp": "^0.35.6",
     "socket.io": "^4.8.4",
     "uuid": "^14.0.3"
