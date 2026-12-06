@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">ChatMe</string>
-    <string name="title_activity_main">ChatMe</string>
+    <string name="title_activity_main">ChatMeGo</string>
     <string name="package_name">uz.chatme.app</string>
     <string name="custom_url_scheme">uz.chatme.app</string>
 </resources>

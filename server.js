@@ -19,7 +19,8 @@ import multer from "multer";
 import sharp from "sharp";
 import sanitizeHtml from "sanitize-html";
 import { Server } from "socket.io";
-
+import { initializeApp, getApps, cert } from "firebase-admin/app";
+import { getMessaging } from "firebase-admin/messaging";
 // ES Module uchun __dirname muqobili
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,6 +37,27 @@ const PORT = Number(process.env.PORT) || 5000;
 const MONGO_URI = process.env.MONGO_URI;
 const DB_NAME = process.env.DB_NAME || "chat";
 const JWT_SECRET = process.env.JWT_SECRET;
+
+// ======================================================
+// FIREBASE CLOUD MESSAGING
+// ======================================================
+
+const firebaseServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT
+    ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
+    : null;
+
+const firebaseApp = firebaseServiceAccount
+    ? (getApps().length
+        ? getApps()[0]
+        : initializeApp({
+            credential: cert(firebaseServiceAccount)
+        }))
+    : null;
+
+const firebaseMessaging = firebaseApp
+    ? getMessaging(firebaseApp)
+    : null;
+
 
 if (!MONGO_URI) {
     throw new Error("XATO: MONGO_URI environment variable mavjud emas.");
@@ -395,6 +417,10 @@ const userSchema = new mongoose.Schema({
 
     avatar: avatarSchema,
 
+    pushTokens: {
+        type: [String],
+        default: []
+    },
     isOnline: {
         type: Boolean,
         default: false
@@ -544,6 +570,69 @@ const Message = mongoose.model("Message", messageSchema);
 const Block = mongoose.model("Block", blockSchema);
 const Report = mongoose.model("Report", reportSchema);
 
+
+// ======================================================
+// SEND FIREBASE PUSH NOTIFICATION
+// ======================================================
+
+async function sendPushNotification(receiverId, senderId, senderName, messageText) {
+    if (!firebaseMessaging) return;
+
+    try {
+        const receiver = await User.findById(receiverId).select("pushTokens");
+
+        if (!receiver || !receiver.pushTokens?.length) return;
+
+        const tokens = receiver.pushTokens;
+
+        const response = await firebaseMessaging.sendEachForMulticast({
+            tokens,
+            notification: {
+                title: senderName,
+                body: messageText
+            },
+            android: {
+                priority: "high",
+                notification: {
+                    channelId: "chat_messages",
+                    sound: "default"
+                }
+            },
+            data: {
+                type: "new_message",
+                senderId: String(senderId)
+            }
+        });
+
+        const invalidTokens = [];
+
+        response.responses.forEach((result, index) => {
+            if (
+                !result.success &&
+                [
+                    "messaging/registration-token-not-registered",
+                    "messaging/invalid-registration-token"
+                ].includes(result.error?.code)
+            ) {
+                invalidTokens.push(tokens[index]);
+            }
+        });
+
+        if (invalidTokens.length) {
+            await User.updateOne(
+                { _id: receiverId },
+                { $pull: { pushTokens: { $in: invalidTokens } } }
+            );
+        }
+
+        console.log(
+            `Push yuborildi: ${response.successCount}, xato: ${response.failureCount}`
+        );
+
+    } catch (error) {
+        console.error("Push notification xatosi:", error.message);
+    }
+}
 // ======================================================
 // 6. AUTHENTICATION MIDDLEWARE
 // ======================================================
@@ -756,6 +845,50 @@ app.get("/health", (req, res) => {
     });
 });
 
+// ======================================================
+// PUSH NOTIFICATION TOKEN
+// ======================================================
+
+app.post(
+    "/api/push-token",
+    requireAuth,
+    asyncHandler(async (req, res) => {
+        const token = String(req.body.token || "").trim();
+
+        if (!token || token.length > 4096) {
+            return sendError(res, 400, "Push token noto'g'ri.");
+        }
+
+        await User.updateOne(
+            { _id: req.user._id },
+            { $addToSet: { pushTokens: token } }
+        );
+
+        res.json({
+            success: true,
+            message: "Push token saqlandi."
+        });
+    })
+);
+
+app.delete(
+    "/api/push-token",
+    requireAuth,
+    asyncHandler(async (req, res) => {
+        const token = String(req.body.token || "").trim();
+
+        if (!token) {
+            return sendError(res, 400, "Push token ko'rsatilmagan.");
+        }
+
+        await User.updateOne(
+            { _id: req.user._id },
+            { $pull: { pushTokens: token } }
+        );
+
+        res.json({ success: true });
+    })
+);
 // ======================================================
 // 9. AUTH ROUTES
 // ======================================================
@@ -1521,7 +1654,13 @@ app.post(
                 lastMessage: responseMessage
             }
         );
+        await sendPushNotification(
+            receiverId,
+            req.user._id,
+            req.user.name,
+            file ? "📷 Rasm yubordi" : text
 
+        );
         res.status(201).json({
             success: true,
             message: responseMessage,
@@ -1602,6 +1741,12 @@ app.post(
         io.to(`user:${receiverId}`).emit("message:new", responseMessage);
         io.to(`user:${String(req.user._id)}`).emit("message:sent", responseMessage);
 
+        await sendPushNotification(
+            receiverId,
+            req.user._id,
+            req.user.name,
+            "📷 Rasm yubordi"
+        );
         res.status(201).json({
             success: true,
             message: responseMessage,

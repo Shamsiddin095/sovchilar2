@@ -1,6 +1,8 @@
 
-"use strict";
+import { Capacitor } from "@capacitor/core";
+import { PushNotifications } from "@capacitor/push-notifications";
 
+"use strict";
 let muloqSocket = null;
 const messageNotificationAudio = new Audio("./sounds/sms.mp3");
 
@@ -35,6 +37,71 @@ function playMessageNotificationSound() {
     messageNotificationAudio.play().catch(error => {
         console.warn("Xabar ovozida xatolik:", error);
     });
+}
+
+let pushNotificationsInitialized = false;
+
+async function initializePushNotifications() {
+    if (!Capacitor.isNativePlatform()) return;
+    if (!state.isAuthenticated || !state.currentUser) return;
+    if (pushNotificationsInitialized) return;
+
+    pushNotificationsInitialized = true;
+
+    try {
+        await PushNotifications.addListener("registration", async (token) => {
+            console.log("FCM token olindi.");
+
+            try {
+                await apiRequest("/api/push-token", {
+                    method: "POST",
+                    body: { token: token.value }
+                });
+
+                console.log("Push token serverga saqlandi.");
+            } catch (error) {
+                console.error("Push tokenni saqlash xatosi:", error);
+            }
+        });
+
+        await PushNotifications.addListener("registrationError", (error) => {
+            console.error("Push ro'yxatdan o'tkazish xatosi:", error);
+        });
+
+        await PushNotifications.addListener("pushNotificationReceived", (notification) => {
+            console.log("Push xabar olindi:", notification);
+        });
+
+        await PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
+            console.log("Push bildirishnoma bosildi:", action);
+        });
+
+        let permission = await PushNotifications.checkPermissions();
+
+        if (permission.receive === "prompt") {
+            permission = await PushNotifications.requestPermissions();
+        }
+
+        if (permission.receive !== "granted") {
+            console.warn("Bildirishnomalarga ruxsat berilmadi.");
+            return;
+        }
+
+        await PushNotifications.createChannel({
+            id: "chat_messages",
+            name: "ChatMe xabarlari",
+            description: "Yangi xabarlar haqida bildirishnomalar",
+            importance: 5,
+            sound: "default",
+            vibration: true
+        });
+
+        await PushNotifications.register();
+
+    } catch (error) {
+        console.error("Push Notifications ishga tushmadi:", error);
+        pushNotificationsInitialized = false;
+    }
 }
 
 document.addEventListener(
@@ -1506,6 +1573,8 @@ DOM.loginForm.reset();
 showNotification("Hisobingizga muvaffaqiyatli kirdingiz!");
 
 initializeSocketConnection();
+initializePushNotifications();
+
 await loadUsersFromServer();
 
 
@@ -3726,6 +3795,7 @@ await restoreSession();
 
 if (state.isAuthenticated) {
     initializeSocketConnection();
+    initializePushNotifications();
 }
 
 await loadUsersFromServer();
