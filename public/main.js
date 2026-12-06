@@ -4,7 +4,7 @@
 let muloqSocket = null;
 
 let notificationAudioContext = null;
-let notificationSoundReady = false;
+
 
 // Foydalanuvchi birinchi marta ekranga tegsa,
 // brauzer ovoz chiqarishga ruxsat oladi.
