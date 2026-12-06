@@ -8,39 +8,54 @@ let notificationSoundReady = false;
 
 // Foydalanuvchi birinchi marta ekranga tegsa,
 // brauzer ovoz chiqarishga ruxsat oladi.
+const messageNotificationAudio = new Audio(
+    "/sounds/sms.mp3"
+);
+
+messageNotificationAudio.preload = "auto";
+messageNotificationAudio.volume = 0.7;
+
+let notificationSoundReady = false;
+
 async function unlockNotificationSound() {
     try {
-        const AudioContextClass =
-            window.AudioContext || window.webkitAudioContext;
+        await messageNotificationAudio.play();
 
-        if (!AudioContextClass) return;
+        messageNotificationAudio.pause();
+        messageNotificationAudio.currentTime = 0;
 
-        if (!notificationAudioContext) {
-            notificationAudioContext = new AudioContextClass();
-        }
-
-        if (notificationAudioContext.state === "suspended") {
-            await notificationAudioContext.resume();
-        }
-
-        notificationSoundReady =
-            notificationAudioContext.state === "running";
+        notificationSoundReady = true;
 
     } catch (error) {
-        console.warn("Bildirishnoma ovozini yoqib bo'lmadi:", error);
+        console.warn(
+            "Bildirishnoma ovozini yoqib bo'lmadi:",
+            error
+        );
     }
 }
 
-// Birinchi foydalanuvchi harakatida ovozni faollashtiramiz.
+function playMessageNotificationSound() {
+    if (!notificationSoundReady) return;
+
+    messageNotificationAudio.currentTime = 0;
+
+    messageNotificationAudio.play().catch(error => {
+        console.warn("Ovoz ijro etilmadi:", error);
+    });
+}
+
 document.addEventListener(
     "pointerdown",
-    unlockNotificationSound
+    unlockNotificationSound,
+    { once: true }
 );
 
 document.addEventListener(
     "keydown",
-    unlockNotificationSound
+    unlockNotificationSound,
+    { once: true }
 );
+
 
 // Yangi xabar uchun yoqimli ding ovozi.
 function playMessageNotificationSound() {
