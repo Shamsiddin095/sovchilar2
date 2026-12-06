@@ -2,15 +2,7 @@
 "use strict";
 
 let muloqSocket = null;
-
-let notificationAudioContext = null;
-
-
-// Foydalanuvchi birinchi marta ekranga tegsa,
-// brauzer ovoz chiqarishga ruxsat oladi.
-const messageNotificationAudio = new Audio(
-    "/sounds/sms.mp3"
-);
+const messageNotificationAudio = new Audio("/sounds/sms.mp3");
 
 messageNotificationAudio.preload = "auto";
 messageNotificationAudio.volume = 0.7;
@@ -19,6 +11,8 @@ let notificationSoundReady = false;
 
 async function unlockNotificationSound() {
     try {
+        messageNotificationAudio.load();
+
         await messageNotificationAudio.play();
 
         messageNotificationAudio.pause();
@@ -26,11 +20,10 @@ async function unlockNotificationSound() {
 
         notificationSoundReady = true;
 
+        console.log("Bildirishnoma ovozi tayyor!");
+
     } catch (error) {
-        console.warn(
-            "Bildirishnoma ovozini yoqib bo'lmadi:",
-            error
-        );
+        console.warn("Ovozga ruxsat berilmadi:", error);
     }
 }
 
@@ -40,7 +33,7 @@ function playMessageNotificationSound() {
     messageNotificationAudio.currentTime = 0;
 
     messageNotificationAudio.play().catch(error => {
-        console.warn("Ovoz ijro etilmadi:", error);
+        console.warn("Xabar ovozida xatolik:", error);
     });
 }
 
@@ -55,53 +48,6 @@ document.addEventListener(
     unlockNotificationSound,
     { once: true }
 );
-
-
-// Yangi xabar uchun yoqimli ding ovozi.
-function playMessageNotificationSound() {
-    if (
-        !notificationSoundReady ||
-        !notificationAudioContext ||
-        notificationAudioContext.state !== "running"
-    ) {
-        return;
-    }
-
-    try {
-        const context = notificationAudioContext;
-        const oscillator = context.createOscillator();
-        const gain = context.createGain();
-
-        const now = context.currentTime;
-
-        oscillator.type = "sine";
-        oscillator.frequency.setValueAtTime(880, now);
-        oscillator.frequency.exponentialRampToValueAtTime(
-            1174,
-            now + 0.08
-        );
-
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(
-            0.12,
-            now + 0.015
-        );
-        gain.gain.exponentialRampToValueAtTime(
-            0.0001,
-            now + 0.28
-        );
-
-        oscillator.connect(gain);
-        gain.connect(context.destination);
-
-        oscillator.start(now);
-        oscillator.stop(now + 0.3);
-
-    } catch (error) {
-        console.warn("Xabar ovozida xatolik:", error);
-    }
-}
-
 function initializeSocketConnection() {
     if (!state.isAuthenticated || !state.currentUser) {
         console.warn("Socket ulanishi uchun foydalanuvchi tizimga kirmagan.");
