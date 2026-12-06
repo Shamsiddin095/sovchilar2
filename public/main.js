@@ -2,7 +2,7 @@
 "use strict";
 
 let muloqSocket = null;
-const messageNotificationAudio = new Audio("/sounds/sms.mp3");
+const messageNotificationAudio = new Audio("./sounds/sms.mp3");
 
 messageNotificationAudio.preload = "auto";
 messageNotificationAudio.volume = 0.7;
