@@ -244,10 +244,15 @@ await loadConversationsFromServer();
 }
 
 const APP_CONFIG = {
-    apiBaseUrl: window.location.hostname === "127.0.0.1" ||
-                window.location.hostname === "localhost"
-        ? "http://127.0.0.1:5000"
-        : window.location.origin,
+   apiBaseUrl:
+    window.location.protocol === "capacitor:" ||
+    (window.location.protocol === "https:" &&
+     window.location.hostname === "localhost")
+        ? "https://chatme-bice.vercel.app"
+        : window.location.hostname === "127.0.0.1" ||
+          window.location.hostname === "localhost"
+            ? "http://127.0.0.1:5000"
+            : window.location.origin,
 
     storageKey: "muloq_frontend_v1",
     maxMessageLength: 5000,

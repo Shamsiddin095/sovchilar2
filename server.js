@@ -68,12 +68,12 @@ async function connectDB() {
     return dbConnectionPromise;
 }
 
-const FRONTEND_ORIGIN = (
-    process.env.FRONTEND_ORIGIN || "http://127.0.0.1:5000"
-)
-    .split(",")
-    .map(value => value.trim());
-
+const FRONTEND_ORIGIN = [
+    ...(process.env.FRONTEND_ORIGIN || "http://127.0.0.1:5000")
+        .split(",")
+        .map(value => value.trim()),
+    "https://localhost"
+];
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
 
 const COOKIE_NAME = "muloq_token";
@@ -231,7 +231,7 @@ function setAuthCookie(res, token) {
     res.cookie(COOKIE_NAME, token, {
         httpOnly: true,
         secure: IS_PRODUCTION,
-        sameSite: "lax",
+        sameSite: "none",
         maxAge: COOKIE_MAX_AGE,
         path: "/"
     });
@@ -241,7 +241,7 @@ function clearAuthCookie(res) {
     res.clearCookie(COOKIE_NAME, {
         httpOnly: true,
         secure: IS_PRODUCTION,
-        sameSite: "lax",
+        sameSite: "none",
         path: "/"
     });
 }
