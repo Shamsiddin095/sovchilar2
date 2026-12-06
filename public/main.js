@@ -3,6 +3,90 @@
 
 let muloqSocket = null;
 
+let notificationAudioContext = null;
+let notificationSoundReady = false;
+
+// Foydalanuvchi birinchi marta ekranga tegsa,
+// brauzer ovoz chiqarishga ruxsat oladi.
+async function unlockNotificationSound() {
+    try {
+        const AudioContextClass =
+            window.AudioContext || window.webkitAudioContext;
+
+        if (!AudioContextClass) return;
+
+        if (!notificationAudioContext) {
+            notificationAudioContext = new AudioContextClass();
+        }
+
+        if (notificationAudioContext.state === "suspended") {
+            await notificationAudioContext.resume();
+        }
+
+        notificationSoundReady =
+            notificationAudioContext.state === "running";
+
+    } catch (error) {
+        console.warn("Bildirishnoma ovozini yoqib bo'lmadi:", error);
+    }
+}
+
+// Birinchi foydalanuvchi harakatida ovozni faollashtiramiz.
+document.addEventListener(
+    "pointerdown",
+    unlockNotificationSound
+);
+
+document.addEventListener(
+    "keydown",
+    unlockNotificationSound
+);
+
+// Yangi xabar uchun yoqimli ding ovozi.
+function playMessageNotificationSound() {
+    if (
+        !notificationSoundReady ||
+        !notificationAudioContext ||
+        notificationAudioContext.state !== "running"
+    ) {
+        return;
+    }
+
+    try {
+        const context = notificationAudioContext;
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+
+        const now = context.currentTime;
+
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(880, now);
+        oscillator.frequency.exponentialRampToValueAtTime(
+            1174,
+            now + 0.08
+        );
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(
+            0.12,
+            now + 0.015
+        );
+        gain.gain.exponentialRampToValueAtTime(
+            0.0001,
+            now + 0.28
+        );
+
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+
+        oscillator.start(now);
+        oscillator.stop(now + 0.3);
+
+    } catch (error) {
+        console.warn("Xabar ovozida xatolik:", error);
+    }
+}
+
 function initializeSocketConnection() {
     if (!state.isAuthenticated || !state.currentUser) {
         console.warn("Socket ulanishi uchun foydalanuvchi tizimga kirmagan.");
@@ -2383,81 +2467,7 @@ async function sendMessage(content, type = "text") {
 
 
 
-function handleIncomingSocketMessage(rawMessage) {
-    try {
-        const message = normalizeServerMessage(rawMessage);
 
-        const currentUserId = String(state.currentUser?.id || "");
-        const senderId = String(message.senderId || "");
-        const receiverId = String(message.receiverId || "");
-
-        if (!message.id || !senderId || !receiverId) {
-            console.warn("Xabar ma'lumotlari noto'g'ri:", rawMessage);
-            return;
-        }
-
-        // O'zimiz yuborgan xabarni qayta qo'shmaymiz.
-        if (senderId === currentUserId) return;
-
-        // Xabar qabul qiluvchining suhbat tarixiga qo'shiladi.
-        const chatUserId = senderId;
-
-        state.messages[chatUserId] ||= [];
-
-        const exists = state.messages[chatUserId].some(
-            item => String(item.id) === String(message.id)
-        );
-
-        if (exists) return;
-
-        state.messages[chatUserId].push(message);
-
-        // Suhbatni server ID orqali topamiz.
-        let conversation = state.conversations.find(item =>
-            String(item.serverId || item.id) ===
-            String(message.conversationId)
-        );
-
-        // Faol suhbatni tekshiramiz.
-        const selectedUser = getSelectedUser();
-
-        const isActiveChat =
-            String(selectedUser?.id || "") === chatUserId;
-
-        if (!conversation) {
-            console.warn(
-                "Xabar uchun suhbat topilmadi:",
-                message.conversationId
-            );
-        } else {
-            conversation.lastMessage = message.content || message.text || "";
-            conversation.updatedAt = message.createdAt;
-
-            if (!isActiveChat) {
-                conversation.unreadCount =
-                    (conversation.unreadCount || 0) + 1;
-            }
-        }
-
-        // Faol suhbat ochiq bo'lsa, darhol ko'rsatamiz.
-        if (isActiveChat) {
-            renderMessages();
-        }
-
-        renderChats();
-        saveState();
-
-        console.log(
-            "Xabar interfeysga qo'shildi:",
-            message.id,
-            "Faol chat:",
-            isActiveChat
-        );
-
-    } catch (error) {
-        console.error("Yangi xabarni qabul qilishda xato:", error);
-    }
-}
 
 /* =========================================================
    21. RENDER MESSAGES
@@ -2821,6 +2831,13 @@ async function handleIncomingSocketMessage(payload) {
         if (!alreadyExists) {
             state.messages[chatUserId].push(message);
         }
+
+// Yangi kiruvchi xabar uchun ovoz
+// Faqat takrorlanmagan va faol chatdan tashqaridagi xabar.
+if (isIncoming && !alreadyExists && !isActiveChat) {
+    playMessageNotificationSound();
+}
+
 // Faqat yangi kelgan xabar uchun unread hisoblagichni oshiramiz
 if (isIncoming && !alreadyExists && !isActiveChat && conversation) {
     conversation.unreadCount =
