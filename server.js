@@ -74,7 +74,8 @@ const FRONTEND_ORIGIN = [
         .map(value => value.trim()),
     "https://localhost"
 ];
-const IS_PRODUCTION = process.env.NODE_ENV === "production";
+const IS_PRODUCTION =
+    process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
 
 const COOKIE_NAME = "muloq_token";
 const TOKEN_EXPIRES_IN = "7d";
