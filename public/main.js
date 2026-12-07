@@ -1,3 +1,6 @@
+import { Capacitor } from "@capacitor/core";
+import { PushNotifications } from "@capacitor/push-notifications";
+
 
 "use strict";
 
@@ -48,6 +51,71 @@ document.addEventListener(
     unlockNotificationSound,
     { once: true }
 );
+
+let pushNotificationsInitialized = false;
+
+async function initializePushNotifications() {
+    if (!Capacitor.isNativePlatform()) return;
+    if (!state.isAuthenticated || !state.currentUser) return;
+    if (pushNotificationsInitialized) return;
+
+    pushNotificationsInitialized = true;
+
+    try {
+        await PushNotifications.addListener("registration", async (token) => {
+            console.log("FCM token olindi.");
+            try {
+                await apiRequest("/api/push-token", {
+                    method: "POST",
+                    body: { token: token.value }
+                });
+                console.log("Push token serverga saqlandi.");
+            } catch (error) {
+                console.error("Push tokenni saqlash xatosi:", error);
+            }
+        });
+
+        await PushNotifications.addListener("registrationError", error => {
+            console.error("FCM registration xatosi:", error);
+        });
+
+        await PushNotifications.addListener("pushNotificationReceived", notification => {
+            console.log("Push xabar olindi:", notification);
+        });
+
+        await PushNotifications.addListener("pushNotificationActionPerformed", action => {
+            console.log("Push bosildi:", action);
+        });
+
+        let permission = await PushNotifications.checkPermissions();
+        if (permission.receive === "prompt") {
+            permission = await PushNotifications.requestPermissions();
+        }
+
+        if (permission.receive !== "granted") {
+            pushNotificationsInitialized = false;
+            console.warn("Bildirishnoma ruxsati berilmagan.");
+            return;
+        }
+
+        await PushNotifications.createChannel({
+            id: "chat_messages_v2",
+            name: "ChatMe xabarlari",
+            description: "Yangi xabarlar haqida bildirishnomalar",
+            importance: 5,
+            sound: "sms",
+            vibration: true
+        });
+
+        await PushNotifications.register();
+        console.log("FCM ro'yxatdan o'tkazish boshlandi.");
+
+    } catch (error) {
+        pushNotificationsInitialized = false;
+        console.error("Push ishga tushmadi:", error);
+    }
+}
+
 function initializeSocketConnection() {
     if (!state.isAuthenticated || !state.currentUser) {
         console.warn("Socket ulanishi uchun foydalanuvchi tizimga kirmagan.");
@@ -1449,6 +1517,7 @@ showNotification(
 );
 
 initializeSocketConnection();
+initializePushNotifications();
 await loadUsersFromServer();
 
     } catch (error) {
@@ -1506,6 +1575,7 @@ DOM.loginForm.reset();
 showNotification("Hisobingizga muvaffaqiyatli kirdingiz!");
 
 initializeSocketConnection();
+initializePushNotifications();
 await loadUsersFromServer();
 
 
@@ -3727,6 +3797,7 @@ await restoreSession();
 if (state.isAuthenticated) {
     initializeSocketConnection();
 }
+    initializePushNotifications();
 
 await loadUsersFromServer();
 
