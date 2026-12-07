@@ -495,52 +495,110 @@ function insertSelectedEmoji(emoji) {
     updateComposerState();
 }
 const REGION_DISTRICTS = {
-    "Toshkent shahri": [
-        "Yunusobod", "Chilonzor", "Yakkasaroy",
-        "Mirzo Ulug'bek", "Shayxontohur", "Olmazor",
-        "Uchtepa", "Yashnobod", "Sergeli",
-        "Mirobod", "Bektemir", "Yangihayot"
-    ],
-    "Toshkent viloyati": [
-        "Chirchiq", "Olmaliq", "Angren", "Bekobod",
-        "Ohangaron", "Parkent", "Zangiota", "Qibray"
-    ],
-    "Samarqand": [
-        "Samarqand shahri", "Urgut", "Pastdarg'om",
-        "Kattaqo'rg'on", "Jomboy"
-    ],
-    "Buxoro": [
-        "Buxoro shahri", "G'ijduvon", "Kogon", "Romitan"
-    ],
-    "Andijon": [
-        "Andijon shahri", "Asaka", "Shahrixon", "Xonobod"
-    ],
-    "Farg'ona": [
-        "Farg'ona shahri", "Qo'qon", "Marg'ilon", "Quva"
-    ],
-    "Namangan": [
-        "Namangan shahri", "Chust", "Pop", "To'raqo'rg'on"
-    ],
-    "Qashqadaryo": [
-        "Qarshi", "Shahrisabz", "Kitob", "G'uzor"
-    ],
-    "Surxondaryo": [
-        "Termiz", "Denov", "Sherobod"
-    ],
-    "Xorazm": [
-        "Urganch", "Xiva", "Hazorasp"
-    ],
-    "Navoiy": [
-        "Navoiy shahri", "Zarafshon", "Qiziltepa"
-    ],
-    "Jizzax": [
-        "Jizzax shahri", "Do'stlik", "Zomin"
-    ],
-    "Sirdaryo": [
-        "Guliston", "Yangiyer", "Shirin"
-    ],
     "Qoraqalpog'iston": [
-        "Nukus", "Xo'jayli", "Beruniy", "To'rtko'l"
+        "Nukus", "Amudaryo", "Beruniy", "Bo'zatov",
+        "Qorao'zak", "Kegeyli", "Qo'ng'irot", "Qanliko'l",
+        "Mo'ynoq", "Nukus tumani", "Taxiatosh",
+        "Taxtako'pir", "To'rtko'l", "Xo'jayli",
+        "Chimboy", "Shumanay", "Ellikkala"
+    ],
+
+    "Andijon": [
+        "Andijon shahri", "Xonobod", "Oltinko'l",
+        "Andijon", "Baliqchi", "Bo'ston", "Buloqboshi",
+        "Jalaquduq", "Izboskan", "Ulug'nor",
+        "Qo'rg'ontepa", "Asaka", "Marhamat",
+        "Shahrixon", "Paxtaobod", "Xo'jaobod"
+    ],
+
+    "Buxoro": [
+        "Buxoro shahri", "Kogon shahri", "Olot",
+        "Buxoro", "Vobkent", "G'ijduvon", "Kogon",
+        "Qorako'l", "Qorovulbozor", "Peshku",
+        "Romitan", "Jondor", "Shofirkon"
+    ],
+
+    "Jizzax": [
+        "Jizzax shahri", "Arnasoy", "Baxmal",
+        "G'allaorol", "Sharof Rashidov", "Do'stlik",
+        "Zomin", "Zarbdor", "Mirzacho'l",
+        "Zafarobod", "Paxtakor", "Forish", "Yangiobod"
+    ],
+
+    "Qashqadaryo": [
+        "Qarshi shahri", "Shahrisabz shahri", "Ko'kdala",
+        "G'uzor", "Dehqonobod", "Qamashi", "Qarshi",
+        "Koson", "Kitob", "Mirishkor", "Muborak",
+        "Nishon", "Kasbi", "Chiroqchi", "Shahrisabz",
+        "Yakkabog'"
+    ],
+
+    "Navoiy": [
+        "Navoiy shahri", "Zarafshon", "G'ozg'on",
+        "Konimex", "Qiziltepa", "Navbahor", "Karmana",
+        "Nurota", "Tomdi", "Uchquduq", "Xatirchi"
+    ],
+
+    "Namangan": [
+        "Namangan shahri", "Davlatobod", "Yangi Namangan",
+        "Mingbuloq", "Kosonsoy", "Namangan tumani",
+        "Norin", "Pop", "To'raqo'rg'on", "Uychi",
+        "Uchqo'rg'on", "Chortoq", "Chust", "Yangiqo'rg'on"
+    ],
+
+    "Samarqand": [
+        "Samarqand shahri", "Kattaqo'rg'on shahri",
+        "Oqdaryo", "Bulung'ur", "Jomboy", "Ishtixon",
+        "Kattaqo'rg'on tumani", "Qo'shrabot", "Narpay",
+        "Payariq", "Pastdarg'om", "Paxtachi",
+        "Samarqand tumani", "Nurobod", "Urgut", "Tayloq"
+    ],
+
+    "Surxondaryo": [
+        "Termiz shahri", "Oltinsoy", "Angor", "Bandixon",
+        "Boysun", "Muzrabot", "Denov", "Jarqo'rg'on",
+        "Qumqo'rg'on", "Qiziriq", "Sariosiyo",
+        "Termiz tumani", "Uzun", "Sherobod", "Sho'rchi"
+    ],
+
+    "Sirdaryo": [
+        "Guliston shahri", "Shirin shahri", "Yangiyer shahri",
+        "Oqoltin", "Boyovut", "Sayxunobod", "Guliston tumani",
+        "Sardoba", "Mirzaobod", "Sirdaryo tumani", "Xovos"
+    ],
+
+    "Toshkent viloyati": [
+        "Nurafshon shahri", "Olmaliq shahri", "Angren shahri",
+        "Bekobod shahri", "Chirchiq shahri", "Ohangaron shahri",
+        "Yangiyo'l shahri", "Oqqo'rg'on", "Ohangaron tumani",
+        "Bekobod tumani", "Bo'stonliq", "Bo'ka",
+        "Quyi Chirchiq", "Zangiota", "Yuqori Chirchiq",
+        "Qibray", "Parkent", "Piskent", "O'rta Chirchiq",
+        "Chinoz", "Yangiyo'l tumani", "Toshkent tumani"
+    ],
+
+    "Farg'ona": [
+        "Farg'ona shahri", "Qo'qon shahri", "Quvasoy shahri",
+        "Marg'ilon shahri", "Oltiariq", "Qo'shtepa",
+        "Bog'dod", "Buvayda", "Beshariq", "Quva",
+        "Uchko'prik", "Rishton", "So'x", "Toshloq",
+        "O'zbekiston tumani", "Farg'ona tumani",
+        "Dang'ara", "Furqat", "Yozyovon"
+    ],
+
+    "Xorazm": [
+        "Urganch shahri", "Xiva shahri", "Bog'ot",
+        "Gurlan", "Qo'shko'pir", "Urganch tumani",
+        "Xazorasp", "Tuproqqal'a", "Xonqa",
+        "Xiva tumani", "Shovot", "Yangiariq", "Yangibozor"
+    ],
+
+    "Toshkent shahri": [
+        "Uchtepa", "Bektemir", "Yunusobod",
+        "Mirzo Ulug'bek", "Mirobod", "Shayxontohur",
+        "Olmazor", "Sergeli", "Sirg'ali",
+        "Yakkasaroy", "Yashnobod", "Yangihayot",
+        "Chilonzor"
     ]
 };
 
@@ -788,6 +846,7 @@ function cacheDOM() {
         "registerForm",
         "loginForm",
         "registerRegion",
+        "registerDistrict",
         "authSubmitButton",
         "authSwitchText",
         "switchAuthMode",
@@ -2923,12 +2982,19 @@ function closeFilterModal() {
 }
 
 
-function updateDistrictOptions() {
-    const region = DOM.filterRegion.value;
-    const districts = REGION_DISTRICTS[region] || [];
+function populateDistrictSelect(select, region, options = {}) {
+    if (!select) return;
 
-    DOM.filterDistrict.innerHTML = `
-        <option value="">Barcha tumanlar</option>
+    const placeholder = options.placeholder || "Tumanni tanlang";
+    const selectedValue = String(options.selectedValue || "").trim();
+    const districts = [...(REGION_DISTRICTS[region] || [])];
+
+    if (selectedValue && !districts.includes(selectedValue)) {
+        districts.push(selectedValue);
+    }
+
+    select.innerHTML = `
+        <option value="">${escapeHTML(placeholder)}</option>
         ${districts.map(district => `
             <option value="${escapeHTML(district)}">
                 ${escapeHTML(district)}
@@ -2936,7 +3002,33 @@ function updateDistrictOptions() {
         `).join("")}
     `;
 
-    DOM.filterDistrict.disabled = !region;
+    select.disabled = !region;
+
+    if (selectedValue) {
+        select.value = selectedValue;
+    }
+}
+
+function updateDistrictOptions() {
+    populateDistrictSelect(
+        DOM.filterDistrict,
+        DOM.filterRegion.value,
+        { placeholder: "Barcha tumanlar" }
+    );
+}
+
+function updateRegistrationDistrictOptions() {
+    populateDistrictSelect(
+        DOM.registerDistrict,
+        DOM.registerRegion.value
+    );
+}
+
+function updateEditDistrictOptions() {
+    populateDistrictSelect(
+        DOM.editProfileDistrict,
+        DOM.editProfileRegion.value
+    );
 }
 
 
@@ -3489,6 +3581,8 @@ function bindEvents() {
     });
 
     DOM.filterRegion?.addEventListener("change", updateDistrictOptions);
+    DOM.registerRegion?.addEventListener("change", updateRegistrationDistrictOptions);
+    DOM.editProfileRegion?.addEventListener("change", updateEditDistrictOptions);
 
     // Image upload
     DOM.attachImageButton?.addEventListener("click", () => {
@@ -3654,7 +3748,14 @@ updateAuthInterface();
         DOM.editProfileAge.value = user.age || 18;
         DOM.editProfileGender.value = user.gender || "male";
         DOM.editProfileRegion.value = user.region || "";
-        DOM.editProfileDistrict.value = user.district || "";
+        populateDistrictSelect(
+            DOM.editProfileDistrict,
+            DOM.editProfileRegion.value,
+            {
+                selectedValue: user.district || "",
+                placeholder: "Tumanni tanlang"
+            }
+        );
         DOM.editProfileBio.value = user.bio || "";
 
         DOM.editProfileInterests.value = Array.isArray(user.interests)

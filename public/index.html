@@ -111,13 +111,9 @@
             </select>
 
             <label>Shahar yoki tuman</label>
-            <input
-                name="city"
-                type="text"
-                maxlength="80"
-                required
-                placeholder="Masalan: Chilonzor"
-            >
+            <select name="city" id="registerDistrict" required disabled>
+                <option value="">Avval viloyatni tanlang</option>
+            </select>
 
             <label>Profil rasmi</label>
             <input
@@ -1105,13 +1101,14 @@
 
             <div class="form-group">
                 <label for="editProfileDistrict">Shahar yoki tuman</label>
-                <input
-                    type="text"
+                <select
                     id="editProfileDistrict"
                     name="district"
-                    maxlength="100"
                     required
+                    disabled
                 >
+                    <option value="">Avval viloyatni tanlang</option>
+                </select>
             </div>
 
             <div class="form-group">
