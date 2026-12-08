@@ -311,6 +311,8 @@ await loadConversationsFromServer();
         renderChats();
 
         if (String(state.selectedUserId) === String(data.senderId)) {
+            // Yangi video kelganda eski video manbasi va holatini tozalaymiz.
+            clearFaceChatVideoElements();
             await refreshFaceChatPanel(data.senderId);
         }
     });
@@ -2189,9 +2191,11 @@ async function loadConversationsFromServer() {
 
 function openAuthModal(mode = "register") {
     if (!DOM.authModal) return;
-
     DOM.authModal.hidden = false;
     setAuthMode(mode);
+    if (mode === "register" && pendingRegistrationNonce) {
+        showPendingRegistrationStep();
+    }
 }
 
 
@@ -2271,6 +2275,70 @@ function updateAuthInterface() {
 let pendingRegistrationNonce = "";
 let normalizedRegisterAvatarFile = null;
 
+const PENDING_REGISTRATION_KEY = "chatme_pending_registration_v1";
+
+function savePendingRegistrationState() {
+    try {
+        if (!pendingRegistrationNonce || !DOM.telegramBotLink?.href) return;
+        localStorage.setItem(PENDING_REGISTRATION_KEY, JSON.stringify({
+            nonce: pendingRegistrationNonce,
+            telegramUrl: DOM.telegramBotLink.href,
+            expiresAt: Date.now() + 30 * 60 * 1000
+        }));
+    } catch (error) {
+        console.warn("Registration state save error:", error);
+    }
+}
+
+function clearPendingRegistrationState() {
+    pendingRegistrationNonce = "";
+    try {
+        localStorage.removeItem(PENDING_REGISTRATION_KEY);
+    } catch (error) {
+        console.warn("Registration state clear error:", error);
+    }
+}
+
+function showPendingRegistrationStep() {
+    if (!DOM.registerInitialFields || !DOM.registerTelegramStep) return;
+    DOM.registerInitialFields.querySelectorAll("[required]")
+        .forEach(input => input.required = false);
+    DOM.registerInitialFields.hidden = true;
+    DOM.registerTelegramStep.hidden = false;
+    if (DOM.registerOtp) DOM.registerOtp.required = true;
+}
+
+function restorePendingRegistrationState() {
+    try {
+        const raw = localStorage.getItem(PENDING_REGISTRATION_KEY);
+        if (!raw) return false;
+        const saved = JSON.parse(raw);
+
+        if (
+            !saved?.nonce ||
+            !saved?.telegramUrl ||
+            !Number.isFinite(saved.expiresAt) ||
+            saved.expiresAt <= Date.now() ||
+            !saved.telegramUrl.startsWith("https://t.me/")
+        ) {
+            clearPendingRegistrationState();
+            return false;
+        }
+
+        pendingRegistrationNonce = saved.nonce;
+        DOM.telegramBotLink.href = saved.telegramUrl;
+        setAuthMode("register");
+        showPendingRegistrationStep();
+        DOM.authModal.hidden = false;
+        showNotification("Telegramdan kelgan 6 xonali kodni kiriting.");
+        return true;
+    } catch (error) {
+        console.warn("Registration state restore error:", error);
+        clearPendingRegistrationState();
+        return false;
+    }
+}
+
 async function startTelegramRegistration() {
     const form = DOM.registerForm;
     const formData = new FormData(form);
@@ -2327,16 +2395,9 @@ async function startTelegramRegistration() {
         pendingRegistrationNonce = result.nonce;
 
         document.getElementById("telegramBotLink").href = result.telegramUrl;
-
-        document.getElementById("registerInitialFields")
-            .querySelectorAll("[required]")
-            .forEach(input => input.required = false);
-
-        document.getElementById("registerInitialFields").hidden = true;
-        document.getElementById("registerTelegramStep").hidden = false;
-
+        savePendingRegistrationState();
+        showPendingRegistrationStep();
         const otpInput = document.getElementById("registerOtp");
-        otpInput.required = true;
         otpInput.focus();
 
         showNotification(
@@ -2386,8 +2447,7 @@ async function handleRegister(event) {
             }
         );
 
-        pendingRegistrationNonce = "";
-
+        clearPendingRegistrationState();
         if (result.user) {
             state.currentUser = normalizeUserResponse(result.user);
             state.isAuthenticated = true;
@@ -3267,6 +3327,9 @@ function clearFaceChatVideoElements() {
         element.pause();
         element.onended = null;
         element.ontimeupdate = null;
+        element.onloadeddata = null;
+        element.onplay = null;
+        element.onpause = null;
         element.removeAttribute("src");
         element.load();
         element.hidden = true;
@@ -3291,6 +3354,20 @@ async function refreshFaceChatPanel(userId) {
 
     try {
         const conversation = await ensureServerConversation(userId);
+
+        // FACE-TO-CHAT: ochilgan suhbatdagi video bildirishnomasini o'qilgan deb belgilash
+        if (String(state.selectedUserId) === String(userId)) {
+            await apiRequest(
+                `/api/conversations/${encodeURIComponent(conversation.serverId)}/read`,
+                { method: "PATCH" }
+            );
+
+            if (String(state.selectedUserId) === String(userId)) {
+                const localConversation = getConversation(userId);
+                if (localConversation) localConversation.unreadCount = 0;
+                renderChats();
+            }
+        }
 
         const result = await apiRequest(
             `/api/face-chat/${encodeURIComponent(conversation.serverId)}/status`
@@ -5999,7 +6076,9 @@ async function initializeApp() {
     // Keyin backend sessiyasini tekshiramiz.
     // Backend sessiyasini tekshiramiz.
 await restoreSession();
-
+if (!state.isAuthenticated) {
+    restorePendingRegistrationState();
+}
 if (state.isAuthenticated) {
     initializeSocketConnection();
 }

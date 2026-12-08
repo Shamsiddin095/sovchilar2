@@ -2510,7 +2510,7 @@ app.get(
                         : null,
                     lastMessageText: faceChatLocked ? "Face-to-Chat tanishuvi kutilmoqda" : conversation.lastMessageText,
                     lastMessageAt: faceChatLocked ? null : conversation.lastMessageAt,
-                    unreadCount: faceChatLocked ? 0 : (conversation.unreadCounts?.get(String(req.user._id)) || 0),
+                    unreadCount: conversation.unreadCounts?.get(String(req.user._id)) || 0,
                     faceChat: {
                         required: Boolean(conversation.faceChat?.required),
                         status: conversation.faceChat?.status || "not_required"
@@ -3072,16 +3072,19 @@ app.patch(
             return sendError(res, 404, "Suhbat topilmadi.");
         }
 
-        // FACE_CHAT_DELETE_READ_GATE
+        // FACE-TO-CHAT: video bildirishnomasini o'qilgan deb belgilash
         if (
             conversation.faceChat?.required &&
             conversation.faceChat.status !== "unlocked"
         ) {
-            return sendError(
-                res,
-                403,
-                "Avval Face-to-Chat tanishuvini yakunlang."
-            );
+            conversation.unreadCounts.set(userId, 0);
+            await conversation.save();
+
+            return res.json({
+                success: true,
+                updatedCount: 0,
+                faceChatCleared: true
+            });
         }
 
         const unreadMessages = await Message.find({
@@ -3448,6 +3451,11 @@ app.post(
         participant.videoKey = participant.pendingVideoKey;
         participant.pendingVideoKey = "";
         participant.videoUploadedAt = new Date();
+
+        // FACE-TO-CHAT: yangi video uchun qabul qiluvchining unread hisoblagichi
+        const receiverKey = String(otherUser);
+        const previousUnread = conversation.unreadCounts.get(receiverKey) || 0;
+        conversation.unreadCounts.set(receiverKey, previousUnread + 1);
 
         await conversation.save();
 
