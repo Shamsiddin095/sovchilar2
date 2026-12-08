@@ -35,6 +35,7 @@ const __dirname = path.dirname(__filename);
 // ======================================================
 
 const app = express();
+app.set("trust proxy", 1);
 const server = http.createServer(app);
 
 const PORT = Number(process.env.PORT) || 5000;
