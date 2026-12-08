@@ -75,6 +75,14 @@ function getR2Client() {
     const secretAccessKey = process.env.SECRET_ACCESS_KEY;
     const bucket = process.env.DEFAULT_BUCKET;
 
+    console.log("[R2 ENV CHECK]", {
+        CLOUDFLARE_R2_URL: Boolean(endpoint),
+        ACCESS_KEY_ID: Boolean(accessKeyId),
+        SECRET_ACCESS_KEY: Boolean(secretAccessKey),
+        DEFAULT_BUCKET: Boolean(bucket),
+        VERCEL: Boolean(process.env.VERCEL)
+    });
+
     if (!endpoint || !accessKeyId || !secretAccessKey || !bucket) {
         throw new Error("R2_CONFIG_MISSING");
     }
