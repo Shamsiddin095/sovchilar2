@@ -863,6 +863,7 @@
       const caller = state.users.find(
         (user) => String(user.id) === String(data.callerId)
       );
+      videoCallRingtoneStart();
       videoCallShowModal();
       DOM.videoCallTitle.textContent = "Kiruvchi video qo'ng'iroq";
       DOM.videoCallAcceptButton.hidden = false;
@@ -916,6 +917,83 @@
     muloqSocket.on("disconnect", (reason) => {
       console.log("Socket uzildi:", reason);
     });
+  }
+  var videoCallRingtoneContext = null;
+  var videoCallRingtoneInterval = null;
+  var videoCallRingtoneTimeouts = [];
+  function videoCallRingtoneUnlock() {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!videoCallRingtoneContext) {
+        videoCallRingtoneContext = new AudioContextClass();
+      }
+      if (videoCallRingtoneContext.state === "suspended") {
+        videoCallRingtoneContext.resume().catch(() => {
+        });
+      }
+    } catch (error) {
+      console.warn("Audio tizimini faollashtirib bo'lmadi:", error);
+    }
+  }
+  document.addEventListener(
+    "pointerdown",
+    videoCallRingtoneUnlock,
+    { once: true, passive: true }
+  );
+  document.addEventListener(
+    "keydown",
+    videoCallRingtoneUnlock,
+    { once: true }
+  );
+  async function videoCallRingtoneStart() {
+    if (videoCallRingtoneInterval !== null) return;
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!videoCallRingtoneContext) {
+        videoCallRingtoneContext = new AudioContextClass();
+      }
+      const context = videoCallRingtoneContext;
+      if (context.state === "suspended") {
+        await context.resume();
+      }
+      if (videoCallRingtoneInterval !== null) return;
+      const playBeep = () => {
+        if (context.state !== "running") return;
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        const now = context.currentTime;
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(440, now);
+        gain.gain.setValueAtTime(1e-4, now);
+        gain.gain.exponentialRampToValueAtTime(0.16, now + 0.03);
+        gain.gain.setValueAtTime(0.16, now + 0.22);
+        gain.gain.exponentialRampToValueAtTime(1e-4, now + 0.32);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(now);
+        oscillator.stop(now + 0.34);
+      };
+      const ringOnce = () => {
+        playBeep();
+        videoCallRingtoneTimeouts.push(
+          setTimeout(playBeep, 420)
+        );
+      };
+      ringOnce();
+      videoCallRingtoneInterval = setInterval(ringOnce, 1800);
+    } catch (error) {
+      console.warn("Qo'ng'iroq ovozini ishga tushirib bo'lmadi:", error);
+    }
+  }
+  function videoCallRingtoneStop() {
+    if (videoCallRingtoneInterval !== null) {
+      clearInterval(videoCallRingtoneInterval);
+      videoCallRingtoneInterval = null;
+    }
+    videoCallRingtoneTimeouts.forEach(clearTimeout);
+    videoCallRingtoneTimeouts = [];
   }
   function videoCallShowModal() {
     DOM.videoCallModal.hidden = false;
@@ -1111,6 +1189,7 @@
   async function videoCallAcceptIncoming() {
     const incoming = videoCallPendingIncoming;
     if (!incoming || !muloqSocket?.connected) return;
+    videoCallRingtoneStop();
     try {
       videoCallConversationId = String(incoming.conversationId);
       videoCallRemoteUserId = String(incoming.callerId);
@@ -1140,6 +1219,7 @@
     }
   }
   function videoCallDeclineIncoming() {
+    videoCallRingtoneStop();
     const incoming = videoCallPendingIncoming;
     if (incoming && muloqSocket?.connected) {
       muloqSocket.emit("video-call:decline", {
@@ -1150,6 +1230,7 @@
     videoCallEnd(false);
   }
   async function videoCallEnd(notifyPeer = true) {
+    videoCallRingtoneStop();
     if (videoCallIsEnding) return;
     videoCallIsEnding = true;
     const conversationId = videoCallConversationId;
