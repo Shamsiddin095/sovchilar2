@@ -237,6 +237,32 @@ async function processAvatar(file) {
 }
 
 // ======================================================
+// Android WebView uchun oddiy JPEG preview.
+app.post(
+    "/api/avatar/preview",
+    upload.single("avatar"),
+    asyncHandler(async (req, res) => {
+        if (!req.file) {
+            return sendError(res, 400, "Rasm tanlanmagan.");
+        }
+
+        const buffer = await sharp(req.file.buffer)
+            .rotate()
+            .resize(700, 700, {
+                fit: "inside",
+                withoutEnlargement: true
+            })
+            .jpeg({
+                quality: 85,
+                progressive: false
+            })
+            .toBuffer();
+
+        res.set("Cache-Control", "no-store");
+        return res.type("image/jpeg").send(buffer);
+    })
+);
+
 // 4. HELPERS
 // ======================================================
 
@@ -4104,4 +4130,3 @@ if (!process.env.VERCEL) {
 
     startServer();
 }
-

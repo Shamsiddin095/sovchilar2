@@ -2281,6 +2281,14 @@
         config
       );
     } catch (error) {
+      console.error("API FETCH ORIGINAL ERROR:", JSON.stringify({
+        endpoint,
+        url: `${APP_CONFIG.apiBaseUrl}${endpoint}`,
+        name: error?.name,
+        message: error?.message,
+        stack: error?.stack,
+        cause: error?.cause ? String(error.cause) : null
+      }));
       const networkError = new Error(
         "Server bilan bog'lanib bo'lmadi. Backend ishga tushganini tekshiring."
       );
@@ -4114,7 +4122,40 @@
         event.target.value = "";
         return;
       }
-      document.getElementById("registerAvatarPreview").src = URL.createObjectURL(file);
+      const preview = document.getElementById("registerAvatarPreview");
+      const originalUrl = URL.createObjectURL(file);
+      preview.onerror = async () => {
+        preview.onerror = null;
+        try {
+          const formData = new FormData();
+          formData.append("avatar", file);
+          const response = await fetch(
+            `${APP_CONFIG.apiBaseUrl}/api/avatar/preview`,
+            {
+              method: "POST",
+              credentials: "include",
+              body: formData
+            }
+          );
+          if (!response.ok) {
+            throw new Error("Rasmni qayta ishlash amalga oshmadi.");
+          }
+          const normalizedBlob = await response.blob();
+          const normalizedUrl = URL.createObjectURL(normalizedBlob);
+          preview.onload = () => URL.revokeObjectURL(normalizedUrl);
+          preview.src = normalizedUrl;
+          URL.revokeObjectURL(originalUrl);
+        } catch (error) {
+          console.error("Avatar preview fallback error:", error);
+          URL.revokeObjectURL(originalUrl);
+          showNotification(
+            "Rasmni ko'rsatib bo'lmadi. Boshqa rasm tanlang.",
+            "error"
+          );
+        }
+      };
+      preview.onload = () => URL.revokeObjectURL(originalUrl);
+      preview.src = originalUrl;
     });
     DOM.loginForm?.addEventListener("submit", handleLogin);
     [DOM.registerForm, DOM.loginForm, document.getElementById("forgotPasswordForm")].forEach((form) => {
