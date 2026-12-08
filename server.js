@@ -560,7 +560,7 @@ const messageSchema = new mongoose.Schema({
 
     type: {
         type: String,
-        enum: ["text", "image"],
+        enum: ["text", "image", "video-call"],
         default: "text"
     },
 
@@ -571,6 +571,11 @@ const messageSchema = new mongoose.Schema({
     },
 
     image: avatarSchema,
+    callData: {
+        type: mongoose.Schema.Types.Mixed,
+        default: undefined
+    },
+
 
     isRead: {
         type: Boolean,
@@ -966,6 +971,62 @@ async function updateOnlineStatus(userId, online) {
 
 // LIVE VIDEO CALL — faol qo'ng'iroqlar holati
 const activeVideoCalls = new Map();
+// Qo'ng'iroq tarixini saqlash va ikkala tomonga yuborish.
+async function persistVideoCall(call, status) {
+    const allowedStatuses = ['completed', 'missed', 'declined', 'failed', 'cancelled'];
+    if (!call?.callId || !call?.conversationId || !allowedStatuses.includes(status)) {
+        throw new Error('Video qo\'ng\'iroq ma\'lumotlari noto\'g\'ri.');
+    }
+    const conversation = await Conversation.findOne({
+        _id: call.conversationId,
+        participants: { $all: [call.callerId, call.calleeId], $size: 2 }
+    });
+    if (!conversation) throw new Error('Suhbat topilmadi.');
+    const systemKey = 'video-call-' + call.callId;
+    const existing = await Message.findOne({ conversation: conversation._id, systemKey });
+    if (existing) return existing;
+    const endedAt = call.endedAt ? new Date(call.endedAt) : new Date();
+    const connectedAt = call.connectedAt ? new Date(call.connectedAt) : null;
+    const durationSeconds = status === 'completed' && connectedAt
+        ? Math.max(0, Math.floor((endedAt.getTime() - connectedAt.getTime()) / 1000))
+        : 0;
+    const labels = {
+        completed: 'Video qo\'ng\'iroq yakunlandi',
+        missed: 'O\'tkazib yuborilgan video qo\'ng\'iroq',
+        declined: 'Video qo\'ng\'iroq rad etildi',
+        failed: 'Video qo\'ng\'iroq amalga oshmadi',
+        cancelled: 'Video qo\'ng\'iroq bekor qilindi'
+    };
+    const message = await Message.create({
+        conversation: conversation._id,
+        sender: call.callerId,
+        receiver: call.calleeId,
+        type: 'video-call',
+        text: labels[status],
+        callData: { callId: call.callId, status, durationSeconds, connectedAt, endedAt },
+        systemKey,
+        isRead: status !== 'missed',
+        readAt: status === 'missed' ? null : endedAt
+    });
+    const update = {
+        $set: { lastMessage: message._id, lastMessageText: labels[status], lastMessageAt: message.createdAt }
+    };
+    if (status === 'missed') {
+        update.$inc = {};
+        update.$inc['unreadCounts.' + String(call.calleeId)] = 1;
+    }
+    await Conversation.updateOne({ _id: conversation._id }, update);
+    const response = {
+        id: String(message._id), _id: String(message._id),
+        conversationId: String(conversation._id),
+        senderId: String(call.callerId), receiverId: String(call.calleeId),
+        type: 'video-call', text: labels[status], imageUrl: null,
+        callData: message.callData, isRead: message.isRead, createdAt: message.createdAt
+    };
+    io.to('user:' + call.callerId).emit('message:new', response);
+    io.to('user:' + call.calleeId).emit('message:new', response);
+    return message;
+}
 
 io.on("connection", async socket => {
     const userId = socket.userId;
@@ -1044,17 +1105,27 @@ io.on("connection", async socket => {
             }
 
             const call = {
+                callId: randomUUID(),
                 conversationId,
                 callerId: userId,
                 calleeId: otherUserId,
                 status: "ringing",
+                connectedAt: null,
+                endedAt: null,
                 timer: null
             };
 
-            call.timer = setTimeout(() => {
+            call.timer = setTimeout(async () => {
                 if (activeVideoCalls.get(conversationId) !== call) return;
 
                 activeVideoCalls.delete(conversationId);
+                call.endedAt = Date.now();
+
+                try {
+                    await persistVideoCall(call, "missed");
+                } catch (error) {
+                    console.error("MISSED VIDEO CALL SAVE ERROR:", error);
+                }
 
                 io.to(`user:${userId}`).emit("video-call:no-answer", {
                     conversationId
@@ -1111,6 +1182,13 @@ io.on("connection", async socket => {
             ) {
                 clearTimeout(call.timer);
                 activeVideoCalls.delete(conversationId);
+                call.endedAt = Date.now();
+
+                try {
+                    await persistVideoCall(call, "cancelled");
+                } catch (saveError) {
+                    console.error("ACCEPT PERMISSION CALL SAVE ERROR:", saveError);
+                }
 
                 io.to(`user:${call.callerId}`).emit("video-call:ended", {
                     conversationId
@@ -1135,6 +1213,13 @@ io.on("connection", async socket => {
             if (call && activeVideoCalls.get(conversationId) === call) {
                 clearTimeout(call.timer);
                 activeVideoCalls.delete(conversationId);
+                call.endedAt = Date.now();
+
+                try {
+                    await persistVideoCall(call, "failed");
+                } catch (saveError) {
+                    console.error("ACCEPT ERROR CALL SAVE ERROR:", saveError);
+                }
 
                 io.to(`user:${call.callerId}`).emit("video-call:ended", {
                     conversationId
@@ -1150,7 +1235,7 @@ io.on("connection", async socket => {
         }
     });
 
-    socket.on("video-call:decline", payload => {
+    socket.on("video-call:decline", async payload => {
         const conversationId = String(payload?.conversationId || "");
         const call = activeVideoCalls.get(conversationId);
 
@@ -1160,13 +1245,20 @@ io.on("connection", async socket => {
 
         clearTimeout(call.timer);
         activeVideoCalls.delete(conversationId);
+        call.endedAt = Date.now();
+
+        try {
+            await persistVideoCall(call, "declined");
+        } catch (error) {
+            console.error("DECLINED VIDEO CALL SAVE ERROR:", error);
+        }
 
         io.to(`user:${call.callerId}`).emit("video-call:declined", {
             conversationId
         });
     });
 
-    socket.on("video-call:end", payload => {
+    socket.on("video-call:end", async payload => {
         const conversationId = String(payload?.conversationId || "");
         const call = activeVideoCalls.get(conversationId);
 
@@ -1179,6 +1271,16 @@ io.on("connection", async socket => {
 
         clearTimeout(call.timer);
         activeVideoCalls.delete(conversationId);
+        call.endedAt = Date.now();
+
+        try {
+            await persistVideoCall(
+                call,
+                call.connectedAt ? "completed" : "cancelled"
+            );
+        } catch (error) {
+            console.error("ENDED VIDEO CALL SAVE ERROR:", error);
+        }
 
         const otherUserId =
             call.callerId === userId ? call.calleeId : call.callerId;
@@ -1186,6 +1288,25 @@ io.on("connection", async socket => {
         io.to(`user:${otherUserId}`).emit("video-call:ended", {
             conversationId
         });
+    });
+
+    socket.on("video-call:connected", payload => {
+        const conversationId = String(payload?.conversationId || "");
+        const call = activeVideoCalls.get(conversationId);
+
+        if (
+            !isValidObjectId(conversationId) ||
+            !call ||
+            call.status !== "active" ||
+            (call.callerId !== userId && call.calleeId !== userId)
+        ) {
+            return;
+        }
+
+        // Ikkala tomon yuborsa ham vaqt faqat bir marta belgilanadi.
+        if (!call.connectedAt) {
+            call.connectedAt = Date.now();
+        }
     });
 
     socket.on("video-call:signal", async payload => {
@@ -1221,6 +1342,16 @@ io.on("connection", async socket => {
             ) {
                 clearTimeout(call.timer);
                 activeVideoCalls.delete(conversationId);
+                call.endedAt = Date.now();
+
+                try {
+                    await persistVideoCall(
+                        call,
+                        call.connectedAt ? "completed" : "failed"
+                    );
+                } catch (saveError) {
+                    console.error("SIGNAL PERMISSION CALL SAVE ERROR:", saveError);
+                }
 
                 io.to(`user:${call.callerId}`).emit("video-call:ended", {
                     conversationId
@@ -1246,6 +1377,16 @@ io.on("connection", async socket => {
             if (activeVideoCalls.get(conversationId) === call && call) {
                 clearTimeout(call.timer);
                 activeVideoCalls.delete(conversationId);
+                call.endedAt = Date.now();
+
+                try {
+                    await persistVideoCall(
+                        call,
+                        call.connectedAt ? "completed" : "failed"
+                    );
+                } catch (saveError) {
+                    console.error("SIGNAL ERROR CALL SAVE ERROR:", saveError);
+                }
 
                 io.to(`user:${call.callerId}`).emit("video-call:ended", {
                     conversationId
@@ -1345,8 +1486,26 @@ io.on("connection", async socket => {
         for (const [conversationId, call] of activeVideoCalls.entries()) {
             if (call.callerId !== userId && call.calleeId !== userId) continue;
 
+            // Jiringlayotgan qo'ng'iroqni uzilish sababli bekor qilmaymiz.
+            // 45 soniyalik taymer ishlashda davom etib, missed holatini saqlaydi.
+            if (call.status === "ringing") {
+                continue;
+            }
+
             clearTimeout(call.timer);
             activeVideoCalls.delete(conversationId);
+            call.endedAt = Date.now();
+
+            if (!isShuttingDown) {
+                try {
+                    await persistVideoCall(
+                        call,
+                        call.connectedAt ? "completed" : "cancelled"
+                    );
+                } catch (error) {
+                    console.error("DISCONNECT VIDEO CALL SAVE ERROR:", error);
+                }
+            }
 
             const otherUserId =
                 call.callerId === userId ? call.calleeId : call.callerId;
@@ -2077,6 +2236,7 @@ app.get(
             imageUrl: message.image?.data
                 ? `/api/messages/${message._id}/image`
                 : null,
+            callData: message.callData || null,
             isRead: Boolean(message.isRead),
             createdAt: message.createdAt
         }));

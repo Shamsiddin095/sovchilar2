@@ -17,6 +17,7 @@ let videoCallRole = null;
 let videoCallMicEnabled = true;
 let videoCallCameraEnabled = true;
 let videoCallIsEnding = false;
+let videoCallConnectedNotified = false;
 const messageNotificationAudio = new Audio("./sounds/sms.mp3");
 
 messageNotificationAudio.preload = "auto";
@@ -790,6 +791,13 @@ function videoCallCreatePeerConnection() {
         const connectionState = videoCallPeerConnection?.connectionState;
 
         if (connectionState === "connected") {
+            if (!videoCallConnectedNotified && muloqSocket?.connected) {
+                videoCallConnectedNotified = true;
+                muloqSocket.emit("video-call:connected", {
+                    conversationId: videoCallConversationId
+                });
+            }
+
             videoCallSetStatus("Video qo'ng'iroq davom etmoqda.");
         } else if (connectionState === "connecting") {
             videoCallSetStatus("Ulanmoqda...");
@@ -899,6 +907,8 @@ async function videoCallCreateOffer() {
 }
 
 async function videoCallStart() {
+    videoCallConnectedNotified = false;
+
     if (videoCallConversationId) {
         showNotification("Video qo'ng'iroq allaqachon faol.", "error");
         return;
@@ -980,6 +990,7 @@ async function videoCallAcceptIncoming() {
         videoCallRole = "callee";
         videoCallQueuedIceCandidates = [];
         videoCallIsEnding = false;
+        videoCallConnectedNotified = false;
 
         videoCallSetStatus("Kamera va mikrofon ishga tushirilmoqda...");
 
@@ -1065,6 +1076,7 @@ async function videoCallEnd(notifyPeer = true) {
     videoCallPendingIncoming = null;
     videoCallQueuedIceCandidates = [];
     videoCallRole = null;
+    videoCallConnectedNotified = false;
     videoCallMicEnabled = true;
     videoCallCameraEnabled = true;
 
@@ -1473,6 +1485,7 @@ const imageUrl = rawImageUrl
             : message.text || message.content || "",
 
         imageUrl,
+        callData: message.callData || null,
         createdAt: message.createdAt || new Date().toISOString(),
         isRead: Boolean(message.isRead),
         status: message.isRead ? "read" : "sent"
@@ -3808,18 +3821,52 @@ function renderMessages() {
             String(message.id)
         );
 
-       const content = message.type === "image"
-    ? `
-        <img
-            class="message-image"
-            src="${escapeHTML(message.imageUrl || message.content || "")}"
-            alt="Yuborilgan rasm"
-            loading="lazy"
-        >
-    `
-    : `<span>${escapeHTML(message.content || "")}</span>`;
+       let content;
 
-       const statusIcon = outgoing
+        if (message.type === "video-call") {
+            const callData = message.callData || {};
+            const callStatus = callData.status || "failed";
+            const duration = Math.max(0, Number(callData.durationSeconds) || 0);
+            const minutes = Math.floor(duration / 60);
+            const seconds = duration % 60;
+            const durationText = minutes > 0
+                ? minutes + " daqiqa " + seconds + " soniya"
+                : seconds + " soniya";
+
+            const labels = {
+                completed: "Video qo'ng'iroq yakunlandi",
+                missed: "O'tkazib yuborilgan qo'ng'iroq",
+                declined: "Qo'ng'iroq rad etildi",
+                failed: "Qo'ng'iroq amalga oshmadi",
+                cancelled: "Qo'ng'iroq bekor qilindi"
+            };
+
+            const icons = {
+                completed: "fa-check-circle",
+                missed: "fa-phone-slash",
+                declined: "fa-phone-slash",
+                failed: "fa-circle-exclamation",
+                cancelled: "fa-phone-slash"
+            };
+
+            content = '<div class="video-call-card ' + escapeHTML(callStatus) + '">' +
+                '<div class="video-call-icon"><i class="fa-solid ' +
+                escapeHTML(icons[callStatus] || "fa-video") + '"></i></div>' +
+                '<div class="video-call-details"><strong>' +
+                escapeHTML(labels[callStatus] || "Video qo'ng'iroq") + '</strong>' +
+                (callStatus === "completed"
+                    ? '<span>Davomiyligi: ' + escapeHTML(durationText) + '</span>'
+                    : "") +
+                '</div></div>';
+        } else if (message.type === "image") {
+            content = '<img class="message-image" src="' +
+                escapeHTML(message.imageUrl || message.content || "") +
+                '" alt="Yuborilgan rasm" loading="lazy">';
+        } else {
+            content = '<span>' + escapeHTML(message.content || "") + '</span>';
+        }
+
+       const statusIcon = outgoing && message.type !== "video-call"
     ? (
         message.isRead
             ? '<i class="fa-solid fa-check-double message-status read"></i>'
@@ -3833,6 +3880,7 @@ function renderMessages() {
             <div
                 class="message-row
                 ${outgoing ? "outgoing" : "incoming"}
+                ${message.type === "video-call" ? "video-call-row" : ""}
                 ${isSelected ? "message-selected" : ""}"
                 data-message-id="${escapeHTML(message.id)}"
             >
