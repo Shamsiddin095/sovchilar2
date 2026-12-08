@@ -2471,9 +2471,17 @@
     }
   }
   var pendingRegistrationNonce = "";
+  var normalizedRegisterAvatarFile = null;
   async function startTelegramRegistration() {
     const form = DOM.registerForm;
     const formData = new FormData(form);
+    if (normalizedRegisterAvatarFile) {
+      formData.set(
+        "avatar",
+        normalizedRegisterAvatarFile,
+        normalizedRegisterAvatarFile.name
+      );
+    }
     const name = String(formData.get("name") || "").trim();
     const username = String(formData.get("username") || "").trim().toLowerCase();
     const password = String(formData.get("password") || "");
@@ -4111,6 +4119,7 @@
     });
     document.getElementById("registerAvatar")?.addEventListener("change", (event) => {
       const file = event.target.files?.[0];
+      normalizedRegisterAvatarFile = null;
       if (!file) return;
       if (!file.type.startsWith("image/")) {
         showNotification("Faqat rasm faylini tanlang.", "error");
@@ -4141,6 +4150,11 @@
             throw new Error("Rasmni qayta ishlash amalga oshmadi.");
           }
           const normalizedBlob = await response.blob();
+          normalizedRegisterAvatarFile = new File(
+            [normalizedBlob],
+            (file.name.replace(/\.[^.]+$/, "") || "avatar") + ".jpg",
+            { type: "image/jpeg", lastModified: Date.now() }
+          );
           const normalizedUrl = URL.createObjectURL(normalizedBlob);
           preview.onload = () => URL.revokeObjectURL(normalizedUrl);
           preview.src = normalizedUrl;

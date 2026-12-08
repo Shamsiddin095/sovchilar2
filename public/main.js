@@ -2269,10 +2269,18 @@ function updateAuthInterface() {
 ========================================================= */
 
 let pendingRegistrationNonce = "";
+let normalizedRegisterAvatarFile = null;
 
 async function startTelegramRegistration() {
     const form = DOM.registerForm;
     const formData = new FormData(form);
+    if (normalizedRegisterAvatarFile) {
+        formData.set(
+            "avatar",
+            normalizedRegisterAvatarFile,
+            normalizedRegisterAvatarFile.name
+        );
+    }
 
     const name = String(formData.get("name") || "").trim();
     const username = String(formData.get("username") || "").trim().toLowerCase();
@@ -4769,6 +4777,7 @@ function bindAuthEvents() {
     document.getElementById("registerAvatar")
         ?.addEventListener("change", event => {
             const file = event.target.files?.[0];
+            normalizedRegisterAvatarFile = null;
             if (!file) return;
 
             if (!file.type.startsWith("image/")) {
@@ -4807,6 +4816,11 @@ function bindAuthEvents() {
                     }
 
                     const normalizedBlob = await response.blob();
+                    normalizedRegisterAvatarFile = new File(
+                        [normalizedBlob],
+                        (file.name.replace(/\.[^.]+$/, "") || "avatar") + ".jpg",
+                        { type: "image/jpeg", lastModified: Date.now() }
+                    );
                     const normalizedUrl = URL.createObjectURL(normalizedBlob);
 
                     preview.onload = () => URL.revokeObjectURL(normalizedUrl);
