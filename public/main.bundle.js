@@ -527,16 +527,24 @@
   messageNotificationAudio.preload = "auto";
   messageNotificationAudio.volume = 0.7;
   var notificationSoundReady = false;
+  var notificationSoundUnlocking = false;
   async function unlockNotificationSound() {
+    if (notificationSoundReady || notificationSoundUnlocking) return;
+    notificationSoundUnlocking = true;
     try {
-      messageNotificationAudio.load();
+      messageNotificationAudio.pause();
+      messageNotificationAudio.currentTime = 0;
       await messageNotificationAudio.play();
       messageNotificationAudio.pause();
       messageNotificationAudio.currentTime = 0;
       notificationSoundReady = true;
       console.log("Bildirishnoma ovozi tayyor!");
     } catch (error) {
-      console.warn("Ovozga ruxsat berilmadi:", error);
+      if (error?.name !== "AbortError") {
+        console.warn("Ovozga ruxsat berilmadi:", error);
+      }
+    } finally {
+      notificationSoundUnlocking = false;
     }
   }
   function playMessageNotificationSound() {
@@ -887,20 +895,32 @@
       videoCallHandleSignal(data);
     });
     muloqSocket.on("video-call:declined", async (data) => {
-      if (String(data?.conversationId) !== String(videoCallConversationId)) return;
+      const eventId = String(data?.conversationId);
+      const activeId = String(videoCallConversationId);
+      const pendingId = String(videoCallPendingIncoming?.conversationId);
+      if (eventId !== activeId && eventId !== pendingId) return;
       await videoCallEnd(false);
       showNotification("Suhbatdoshingiz qo'ng'iroqni rad etdi.", "error");
     });
     muloqSocket.on("video-call:no-answer", async (data) => {
-      if (String(data?.conversationId) !== String(videoCallConversationId)) return;
+      const eventId = String(data?.conversationId);
+      const activeId = String(videoCallConversationId);
+      const pendingId = String(videoCallPendingIncoming?.conversationId);
+      if (eventId !== activeId && eventId !== pendingId) return;
       await videoCallEnd(false);
       showNotification("Qo'ng'iroqqa javob berilmadi.", "error");
     });
-    muloqSocket.on("video-call:missed", () => {
+    muloqSocket.on("video-call:missed", async (data) => {
+      if (String(data?.conversationId) === String(videoCallPendingIncoming?.conversationId)) {
+        await videoCallEnd(false);
+      }
       showNotification("Sizga o'tkazib yuborilgan video qo'ng'iroq bor.", "success");
     });
     muloqSocket.on("video-call:ended", async (data) => {
-      if (String(data?.conversationId) !== String(videoCallConversationId)) return;
+      const eventId = String(data?.conversationId);
+      const activeId = String(videoCallConversationId);
+      const pendingId = String(videoCallPendingIncoming?.conversationId);
+      if (eventId !== activeId && eventId !== pendingId) return;
       await videoCallEnd(false);
       showNotification("Video qo'ng'iroq tugatildi.", "success");
     });
@@ -921,7 +941,7 @@
   var videoCallRingtoneContext = null;
   var videoCallRingtoneInterval = null;
   var videoCallRingtoneTimeouts = [];
-  function videoCallRingtoneUnlock() {
+  async function videoCallRingtoneUnlock() {
     try {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextClass) return;
@@ -929,8 +949,10 @@
         videoCallRingtoneContext = new AudioContextClass();
       }
       if (videoCallRingtoneContext.state === "suspended") {
-        videoCallRingtoneContext.resume().catch(() => {
-        });
+        await videoCallRingtoneContext.resume();
+      }
+      if (videoCallPendingIncoming && videoCallRingtoneInterval === null && videoCallRingtoneContext.state === "running") {
+        videoCallRingtoneStart();
       }
     } catch (error) {
       console.warn("Audio tizimini faollashtirib bo'lmadi:", error);
@@ -939,12 +961,11 @@
   document.addEventListener(
     "pointerdown",
     videoCallRingtoneUnlock,
-    { once: true, passive: true }
+    { passive: true }
   );
   document.addEventListener(
     "keydown",
-    videoCallRingtoneUnlock,
-    { once: true }
+    videoCallRingtoneUnlock
   );
   async function videoCallRingtoneStart() {
     if (videoCallRingtoneInterval !== null) return;
