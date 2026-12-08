@@ -2337,10 +2337,17 @@
     try {
       const result = await apiRequest("/api/users?limit=50");
       const users = Array.isArray(result.users) ? result.users : Array.isArray(result.data?.users) ? result.data.users : Array.isArray(result.data) ? result.data : [];
-      state.users = users.map(normalizeUserResponse);
-      state.users = state.users.filter((user) => {
-        return String(user.id) !== String(state.currentUser.id);
+      const serverUsers = users.map(normalizeUserResponse).filter((user) => String(user.id) !== String(state.currentUser.id));
+      const mergedUsers = /* @__PURE__ */ new Map();
+      state.users.forEach((user) => {
+        if (user?.id) mergedUsers.set(String(user.id), user);
       });
+      serverUsers.forEach((user) => {
+        const id = String(user.id);
+        const existing = mergedUsers.get(id);
+        mergedUsers.set(id, existing ? { ...existing, ...user } : user);
+      });
+      state.users = Array.from(mergedUsers.values()).filter((user) => String(user.id) !== String(state.currentUser.id));
       const blockedResult = await apiRequest("/api/blocked-users");
       const blockedUsers = Array.isArray(blockedResult.users) ? blockedResult.users : Array.isArray(blockedResult.data?.users) ? blockedResult.data.users : [];
       state.blockedUsers = blockedUsers.map((user) => {

@@ -2038,11 +2038,25 @@ async function loadUsersFromServer() {
                     ? result.data
                     : [];
 
-        state.users = users.map(normalizeUserResponse);
+        // API foydalanuvchilarini mavjud Socket.IO ro'yxati bilan birlashtirish
+        const serverUsers = users
+            .map(normalizeUserResponse)
+            .filter(user => String(user.id) !== String(state.currentUser.id));
 
-        state.users = state.users.filter(user => {
-            return String(user.id) !== String(state.currentUser.id);
+        const mergedUsers = new Map();
+
+        state.users.forEach(user => {
+            if (user?.id) mergedUsers.set(String(user.id), user);
         });
+
+        serverUsers.forEach(user => {
+            const id = String(user.id);
+            const existing = mergedUsers.get(id);
+            mergedUsers.set(id, existing ? { ...existing, ...user } : user);
+        });
+
+        state.users = Array.from(mergedUsers.values())
+            .filter(user => String(user.id) !== String(state.currentUser.id));
 
         // MongoDB'dan bloklangan foydalanuvchilarni yuklash
         const blockedResult = await apiRequest("/api/blocked-users");
