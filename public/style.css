@@ -3285,3 +3285,705 @@ button:active {
         transition: none !important;
     }
 }
+
+
+/* =====================================================
+   FACE-TO-CHAT MODAL
+===================================================== */
+
+.face-video-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: rgba(12, 15, 35, 0.78);
+    backdrop-filter: blur(9px);
+}
+
+.face-video-modal[hidden] {
+    display: none !important;
+}
+
+.face-video-dialog {
+    width: min(100%, 440px);
+    max-height: 94vh;
+    overflow-y: auto;
+    padding: 22px;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 25px;
+    background: linear-gradient(145deg, #ffffff, #f4f1ff);
+    box-shadow: 0 25px 80px rgba(0,0,0,.3);
+}
+
+.face-video-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.face-video-header h2 {
+    margin: 0 0 5px;
+    color: #382477;
+    font-size: 21px;
+    font-weight: 800;
+}
+
+.face-video-header p {
+    margin: 0;
+    color: #77718c;
+    font-size: 12px;
+}
+
+.face-video-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    border-radius: 22px;
+    background: #171329;
+}
+
+.face-video-stage video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.face-video-stage video[hidden] {
+    display: none !important;
+}
+
+.face-video-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: #fff;
+    background: linear-gradient(145deg, #33245f, #171329);
+    font-size: 13px;
+}
+
+.face-video-placeholder i {
+    font-size: 38px;
+    color: #b8a5ff;
+}
+
+.face-video-placeholder[hidden] {
+    display: none !important;
+}
+
+.face-video-timer {
+    margin-top: 14px;
+    color: #6245d9;
+    font-size: 18px;
+    font-weight: 800;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.face-video-status {
+    min-height: 20px;
+    margin: 9px 0 15px;
+    color: #716b82;
+    font-size: 12px;
+    text-align: center;
+}
+
+.face-video-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+}
+
+.face-video-action {
+    min-height: 43px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 13px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform .2s, opacity .2s;
+}
+
+.face-video-action:active {
+    transform: scale(.97);
+}
+
+.face-video-action:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+.face-video-action.primary {
+    color: #fff;
+    background: linear-gradient(135deg, #805cf6, #5636cf);
+}
+
+.face-video-action.secondary {
+    color: #5636cf;
+    background: #eae4ff;
+}
+
+.face-video-action.danger {
+    color: #fff;
+    background: #e34f69;
+}
+
+.face-video-note {
+    margin: 15px 0 0;
+    color: #898397;
+    font-size: 10px;
+    line-height: 1.5;
+    text-align: center;
+}
+
+@media (max-width: 480px) {
+    .face-video-modal {
+        padding: 10px;
+    }
+
+    .face-video-dialog {
+        padding: 16px;
+        border-radius: 20px;
+    }
+
+    .face-video-stage {
+        max-height: 48vh;
+    }
+}
+
+
+
+/* FACE-TO-CHAT RESTART BUTTON */
+#faceChatRestartButton {
+    display: block;
+    width: 100%;
+    margin-top: 10px;
+    background: var(--primary-color, #2563eb);
+    color: #fff;
+    border: none;
+}
+
+#faceChatRestartButton[hidden] {
+    display: none !important;
+}
+
+#faceChatRestartButton:hover:not(:disabled) {
+    filter: brightness(1.08);
+}
+
+#faceChatRestartButton:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+
+/* FACE-TO-CHAT COMPACT MODAL FIX */
+.face-video-dialog {
+    width: min(100%, 400px);
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 16px;
+}
+
+.face-video-stage {
+    width: 100%;
+    height: clamp(170px, 34dvh, 300px);
+    max-height: 34dvh;
+    aspect-ratio: auto;
+    border-radius: 16px;
+}
+
+.face-video-timer {
+    margin-top: 8px;
+    font-size: 16px;
+}
+
+.face-video-status {
+    margin: 6px 0 10px;
+}
+
+.face-video-note {
+    margin-top: 8px;
+}
+
+@media (max-width: 480px) {
+    .face-video-modal {
+        padding: 8px;
+    }
+
+    .face-video-dialog {
+        width: 100%;
+        max-height: 92dvh;
+        padding: 12px;
+        border-radius: 16px;
+    }
+
+    .face-video-stage {
+        height: clamp(150px, 30dvh, 240px);
+        max-height: 30dvh;
+    }
+
+    .face-video-header {
+        margin-bottom: 10px;
+    }
+
+    .face-video-header h2 {
+        font-size: 18px;
+    }
+
+    .face-video-action {
+        min-height: 42px;
+        padding: 8px;
+        font-size: 11px;
+    }
+}
+
+/* =====================================================
+   FACE-TO-CHAT PANEL — VIDEO VA TUGMALAR JOYLASHUVI
+===================================================== */
+
+.face-chat-stage {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    padding: 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    background: var(--surface, #ffffff);
+}
+
+.face-chat-stage[hidden] {
+    display: none !important;
+}
+
+.face-chat-stage-header {
+    flex: 0 0 auto;
+    text-align: center;
+}
+
+.face-chat-stage-header h2 {
+    margin: 0 0 6px;
+    font-size: 22px;
+    color: var(--text-primary, #30245c);
+}
+
+.face-chat-stage-header p {
+    margin: 4px 0;
+    color: var(--text-secondary, #777);
+    font-size: 13px;
+}
+
+.face-chat-videos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+}
+
+.face-chat-video-card {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border, #e5e5ed);
+    border-radius: 16px;
+    background: var(--surface, #fff);
+    overflow: hidden;
+}
+
+.face-chat-video-card h3 {
+    margin: 0 0 10px;
+    font-size: 13px;
+    text-align: center;
+    color: var(--text-primary, #30245c);
+}
+
+.face-chat-video-card video {
+    display: block;
+    width: 100%;
+    height: 250px;
+    max-height: 32dvh;
+    min-height: 140px;
+    object-fit: contain;
+    background: #171329;
+    border-radius: 12px;
+}
+
+.face-chat-video-card video[hidden] {
+    display: none !important;
+}
+
+.face-chat-video-card p {
+    margin: 9px 0 0;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-secondary, #777);
+}
+
+.face-chat-record-area,
+.face-chat-consent-area {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 600px;
+    margin: 0 auto;
+    text-align: center;
+}
+
+.face-chat-consent-area {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.face-chat-consent-area p {
+    margin: 0 0 4px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-secondary, #777);
+}
+
+.face-chat-consent-button,
+.face-chat-decline-button {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 11px 16px;
+    border: 0;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.face-chat-consent-button {
+    color: #fff;
+    background: linear-gradient(135deg, #805cf6, #5636cf);
+}
+
+.face-chat-decline-button {
+    color: #b4233c;
+    background: #fff0f2;
+}
+
+.face-chat-consent-button:disabled,
+.face-chat-decline-button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+.face-chat-consent-button[hidden],
+.face-chat-decline-button[hidden] {
+    display: none !important;
+}
+
+@media (max-width: 650px) {
+    .face-chat-stage {
+        padding: 12px;
+        gap: 12px;
+    }
+
+    .face-chat-videos {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    .face-chat-video-card {
+        padding: 10px;
+    }
+
+    .face-chat-video-card video {
+        height: 190px;
+        max-height: 25dvh;
+        min-height: 120px;
+    }
+
+    .face-chat-stage-header h2 {
+        font-size: 19px;
+    }
+}
+
+
+
+/* FACE-TO-CHAT — CUSTOM VIDEO PLAYER */
+.face-chat-video-card {
+    border: 1px solid rgba(132, 104, 255, .2);
+    border-radius: 20px;
+    background: linear-gradient(145deg, #fff, #f7f5ff);
+    box-shadow: 0 12px 35px rgba(47, 30, 100, .09);
+}
+
+.face-chat-player {
+    position: relative;
+    width: 100%;
+    height: 250px;
+    max-height: 32dvh;
+    min-height: 140px;
+    overflow: hidden;
+    border-radius: 15px;
+    background: radial-gradient(circle at center, #30234f, #100d1b);
+}
+
+.face-chat-player video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: transparent;
+}
+
+.face-chat-player video[hidden] {
+    display: none !important;
+}
+
+.face-chat-play-button {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 76px;
+    height: 76px;
+    padding-left: 6px;
+    transform: translate(-50%, -50%);
+    border: 3px solid rgba(255,255,255,.95);
+    border-radius: 50%;
+    color: #5d43c9;
+    background: rgba(255,255,255,.96);
+    box-shadow: 0 8px 35px rgba(0,0,0,.35);
+    font-size: 27px;
+    cursor: pointer;
+    transition: transform .2s ease, box-shadow .2s ease;
+    z-index: 2;
+}
+
+.face-chat-play-button:hover {
+    transform: translate(-50%, -50%) scale(1.09);
+    box-shadow: 0 12px 42px rgba(0,0,0,.42);
+}
+
+.face-chat-play-button[hidden] {
+    display: none !important;
+}
+
+@media (max-width: 650px) {
+    .face-chat-player {
+        height: 190px;
+        max-height: 25dvh;
+        min-height: 120px;
+    }
+
+    .face-chat-play-button {
+        width: 66px;
+        height: 66px;
+        font-size: 23px;
+    }
+}
+
+
+/* FACE-TO-CHAT — IKKI VIDEO CHATGA QO'SHILISH ANIMATSIYASI */
+.face-chat-stage.is-unlocking {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+}
+
+.face-chat-stage.is-unlocking .face-chat-video-card {
+    animation: faceChatMergeCards 1.7s cubic-bezier(.2,.8,.2,1) forwards;
+    z-index: 1;
+}
+
+.face-chat-stage.is-unlocking::after {
+    content: "Tabriklaymiz! Maroqli suhbat! ❤️";
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    color: #fff;
+    font-size: clamp(22px, 4vw, 34px);
+    font-weight: 800;
+    text-align: center;
+    line-height: 1.4;
+    background: radial-gradient(circle, rgba(93,67,201,.94), rgba(24,16,49,.97));
+    pointer-events: none;
+    animation: faceChatWelcomeReveal 1.7s ease forwards;
+}
+
+@keyframes faceChatMergeCards {
+    0% {
+        opacity: 1;
+        transform: translateX(0) scale(1);
+    }
+    55% {
+        opacity: .9;
+        transform: translateX(0) scale(.88);
+    }
+    100% {
+        opacity: 0;
+        transform: translateX(0) scale(.15);
+    }
+}
+
+@keyframes faceChatWelcomeReveal {
+    0%, 18% {
+        opacity: 0;
+        transform: scale(.8);
+    }
+    40%, 78% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.08);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .face-chat-stage.is-unlocking .face-chat-video-card,
+    .face-chat-stage.is-unlocking::after {
+        animation-duration: .4s;
+    }
+}
+
+/* =====================================================
+   CHATME — LIVE VIDEO CALL
+   Alohida qo'ng'iroq oynasi
+===================================================== */
+
+.video-call-dialog {
+    width: min(100%, 620px);
+    background: #171329;
+    border: 1px solid rgba(255,255,255,.14);
+    color: #fff;
+}
+
+.video-call-dialog .face-video-header h2 {
+    color: #fff;
+}
+
+.video-call-dialog .face-video-header p {
+    color: #c5bddf;
+}
+
+.video-call-dialog .icon-button {
+    color: inherit;
+}
+
+.video-call-stage {
+    position: relative;
+    width: 100%;
+    height: clamp(260px, 58vh, 520px);
+    overflow: hidden;
+    border-radius: 18px;
+    background: #090713;
+}
+
+.video-call-stage > #videoCallRemoteVideo {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #090713;
+}
+
+.video-call-local {
+    position: absolute;
+    z-index: 2;
+    right: 12px;
+    bottom: 12px;
+    width: clamp(88px, 22%, 145px);
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    border: 2px solid rgba(255,255,255,.85);
+    border-radius: 13px;
+    background: #29213e;
+    box-shadow: 0 5px 20px rgba(0,0,0,.4);
+}
+
+.video-call-local video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.video-call-placeholder {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: #fff;
+    background: linear-gradient(145deg, #33245f, #171329);
+    font-size: 13px;
+}
+
+.video-call-placeholder i {
+    font-size: 42px;
+    color: #b8a5ff;
+}
+
+.video-call-placeholder[hidden] {
+    display: none !important;
+}
+
+.video-call-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.video-call-actions .face-video-action {
+    min-width: 105px;
+}
+
+.video-call-actions [hidden] {
+    display: none !important;
+}
+
+@media (max-width: 480px) {
+    .video-call-dialog {
+        width: 100%;
+        padding: 12px;
+    }
+
+    .video-call-stage {
+        height: 52dvh;
+        max-height: 460px;
+        min-height: 230px;
+    }
+
+    .video-call-actions {
+        gap: 7px;
+    }
+
+    .video-call-actions .face-video-action {
+        flex: 1 1 42%;
+        min-width: 0;
+        min-height: 44px;
+        font-size: 11px;
+    }
+}

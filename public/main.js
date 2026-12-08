@@ -5,6 +5,18 @@ import { PushNotifications } from "@capacitor/push-notifications";
 "use strict";
 
 let muloqSocket = null;
+
+// LIVE VIDEO CALL — WebRTC holati
+let videoCallPeerConnection = null;
+let videoCallLocalStream = null;
+let videoCallConversationId = null;
+let videoCallRemoteUserId = null;
+let videoCallPendingIncoming = null;
+let videoCallQueuedIceCandidates = [];
+let videoCallRole = null;
+let videoCallMicEnabled = true;
+let videoCallCameraEnabled = true;
+let videoCallIsEnding = false;
 const messageNotificationAudio = new Audio("./sounds/sms.mp3");
 
 messageNotificationAudio.preload = "auto";
@@ -270,6 +282,123 @@ await loadConversationsFromServer();
     });
 
     // Yangi xabar
+    // FACE-TO-CHAT: yangi video kelganida bildirishnoma
+    muloqSocket.on("face-chat:video-ready", async data => {
+        if (!data?.conversationId || !state.currentUser) return;
+
+        console.log("FACE-TO-CHAT: yangi video taklifi:", data);
+
+        await loadConversationsFromServer();
+
+        const sender = state.users.find(
+            user => String(user.id) === String(data.senderId)
+        );
+
+        showNotification(
+            `${sender?.name || "Foydalanuvchi"} sizga Face-to-Chat videosini yubordi!`,
+            "success"
+        );
+
+        renderChats();
+
+        if (String(state.selectedUserId) === String(data.senderId)) {
+            await refreshFaceChatPanel(data.senderId);
+        }
+    });
+
+    // FACE-TO-CHAT: video ko'rildi
+    muloqSocket.on("face-chat:video-viewed", async data => {
+        if (!data?.conversationId || !state.currentUser) return;
+
+        console.log("FACE-TO-CHAT: video ko'rildi:", data);
+
+        if (!state.selectedUserId) return;
+
+        const conversation = getConversation(state.selectedUserId);
+
+        if (String(conversation?.serverId) === String(data.conversationId)) {
+            await refreshFaceChatPanel(state.selectedUserId);
+            showNotification("Suhbatdoshingiz videongizni ko'rdi.", "success");
+        }
+    });
+
+    // FACE-TO-CHAT: ikkinchi tomon rozilik berdi
+    muloqSocket.on("face-chat:consent-updated", async data => {
+        if (!data?.conversationId || !state.currentUser) return;
+
+        console.log("FACE-TO-CHAT: rozilik yangilandi:", data);
+
+        if (!state.selectedUserId) return;
+
+        const conversation = getConversation(state.selectedUserId);
+
+        if (String(conversation?.serverId) === String(data.conversationId)) {
+            await refreshFaceChatPanel(state.selectedUserId);
+            showNotification("Suhbatdoshingiz tanishishni davom ettirishga rozilik berdi.", "success");
+        }
+    });
+
+    // FACE-TO-CHAT: ikkala tomon rozilik berdi, chat ochildi
+    muloqSocket.on("face-chat:unlocked", async data => {
+        if (!data?.conversationId || !state.currentUser) return;
+
+        console.log("FACE-TO-CHAT: chat ochildi:", data);
+
+        if (!state.selectedUserId) return;
+
+        const conversation = getConversation(state.selectedUserId);
+
+        if (String(conversation?.serverId) === String(data.conversationId)) {
+            await playFaceChatUnlockAnimation(
+                state.selectedUserId,
+                data.conversationId
+            );
+        }
+    });
+
+    // FACE-TO-CHAT: 24 soatlik taklif muddati tugadi
+    muloqSocket.on("face-chat:expired", async data => {
+        if (!data?.conversationId || !state.currentUser) return;
+
+        console.log("FACE-TO-CHAT: taklif muddati tugadi:", data);
+
+        if (!state.selectedUserId) return;
+
+        const conversation = getConversation(state.selectedUserId);
+
+        if (String(conversation?.serverId) === String(data.conversationId)) {
+            await refreshFaceChatPanel(state.selectedUserId);
+            showNotification("Face-to-Chat taklifining 24 soatlik muddati tugadi.", "error");
+        }
+    });
+
+    // FACE-TO-CHAT: qayta yuborilgan taklif
+    muloqSocket.on("face-chat:restarted", async data => {
+        if (!data?.conversationId || !state.currentUser || !state.selectedUserId) return;
+
+        const conversation = getConversation(state.selectedUserId);
+        if (String(conversation?.serverId) === String(data.conversationId)) {
+            await refreshFaceChatPanel(state.selectedUserId);
+            showNotification("Yangi Face-to-Chat taklifi yuborildi.", "success");
+        }
+    });
+
+    // FACE-TO-CHAT: taklif rad etildi
+    muloqSocket.on("face-chat:declined", async data => {
+        if (!data?.conversationId || !state.currentUser) return;
+
+        console.log("FACE-TO-CHAT: taklif rad etildi:", data);
+
+        if (!state.selectedUserId) return;
+
+        const conversation = getConversation(state.selectedUserId);
+
+        if (String(conversation?.serverId) === String(data.conversationId)) {
+            await refreshFaceChatPanel(state.selectedUserId);
+            showNotification("Face-to-Chat taklifi rad etildi.", "error");
+        }
+    });
+
     muloqSocket.on("message:new", message => {
         console.log("YANGI XABAR KELDI:", message);
         handleIncomingSocketMessage(message);
@@ -351,10 +480,452 @@ await loadConversationsFromServer();
     });
 
     // Socket uzildi
+    // LIVE VIDEO CALL — SOCKET EVENTLARI
+    muloqSocket.on("video-call:incoming", data => {
+        if (!data?.conversationId || !data?.callerId) return;
+
+        if (videoCallConversationId || videoCallPendingIncoming) {
+            muloqSocket.emit("video-call:decline", {
+                conversationId: data.conversationId
+            });
+            return;
+        }
+
+        videoCallPendingIncoming = {
+            conversationId: String(data.conversationId),
+            callerId: String(data.callerId)
+        };
+
+        const caller = state.users.find(
+            user => String(user.id) === String(data.callerId)
+        );
+
+        videoCallShowModal();
+        DOM.videoCallTitle.textContent = "Kiruvchi video qo'ng'iroq";
+        DOM.videoCallAcceptButton.hidden = false;
+        DOM.videoCallDeclineButton.hidden = false;
+        DOM.videoCallEndButton.hidden = true;
+
+        videoCallSetStatus(
+            (caller?.name || "Suhbatdoshingiz") + " sizga qo'ng'iroq qilmoqda."
+        );
+
+        showNotification("Sizga video qo'ng'iroq kelmoqda.", "success");
+    });
+
+    muloqSocket.on("video-call:ringing", data => {
+        if (String(data?.conversationId) !== String(videoCallConversationId)) return;
+        videoCallSetStatus("Chaqiruv yuborildi. Javob kutilmoqda...");
+    });
+
+    muloqSocket.on("video-call:accepted", async data => {
+        if (
+            String(data?.conversationId) !== String(videoCallConversationId) ||
+            videoCallRole !== "caller"
+        ) return;
+
+        videoCallSetStatus("Qo'ng'iroq qabul qilindi. Ulanmoqda...");
+        await videoCallCreateOffer();
+    });
+
+    muloqSocket.on("video-call:signal", data => {
+        videoCallHandleSignal(data);
+    });
+
+    muloqSocket.on("video-call:declined", async data => {
+        if (String(data?.conversationId) !== String(videoCallConversationId)) return;
+        await videoCallEnd(false);
+        showNotification("Suhbatdoshingiz qo'ng'iroqni rad etdi.", "error");
+    });
+
+    muloqSocket.on("video-call:no-answer", async data => {
+        if (String(data?.conversationId) !== String(videoCallConversationId)) return;
+        await videoCallEnd(false);
+        showNotification("Qo'ng'iroqqa javob berilmadi.", "error");
+    });
+
+    muloqSocket.on("video-call:missed", () => {
+        showNotification("Sizga o'tkazib yuborilgan video qo'ng'iroq bor.", "success");
+    });
+
+    muloqSocket.on("video-call:ended", async data => {
+        if (String(data?.conversationId) !== String(videoCallConversationId)) return;
+        await videoCallEnd(false);
+        showNotification("Video qo'ng'iroq tugatildi.", "success");
+    });
+
+    muloqSocket.on("video-call:error", async data => {
+        const message = data?.message || "Video qo'ng'iroqda xatolik yuz berdi.";
+        if (videoCallConversationId) {
+            await videoCallEnd(false);
+        }
+        showNotification(message, "error");
+    });
+
+    muloqSocket.on("connect_error", error => {
+        console.error("SOCKET CONNECT XATOSI:", error.message, error);
+    });
+
     muloqSocket.on("disconnect", reason => {
         console.log("Socket uzildi:", reason);
     });
 }
+
+
+/* =====================================================
+   CHATME — LIVE VIDEO CALL / WEBRTC
+   Face-to-Chat tanishuv videosidan mustaqil ishlaydi
+===================================================== */
+
+function videoCallShowModal() {
+    DOM.videoCallModal.hidden = false;
+    DOM.videoCallAcceptButton.hidden = true;
+    DOM.videoCallDeclineButton.hidden = true;
+    DOM.videoCallEndButton.hidden = false;
+    DOM.videoCallMicButton.disabled = false;
+    DOM.videoCallCameraButton.disabled = false;
+    DOM.videoCallMicButton.innerHTML =
+        '<i class="fa-solid fa-microphone"></i> Mikrofon';
+    DOM.videoCallCameraButton.innerHTML =
+        '<i class="fa-solid fa-video"></i> Kamera';
+}
+
+function videoCallSetStatus(message) {
+    DOM.videoCallStatus.textContent = message;
+}
+
+async function videoCallGetMedia() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Bu qurilmada kamera yoki mikrofon ishlamayapti.");
+    }
+
+    return navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: {
+            facingMode: "user",
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+            frameRate: { ideal: 24, max: 30 }
+        }
+    });
+}
+
+function videoCallCreatePeerConnection() {
+    if (videoCallPeerConnection) {
+        videoCallPeerConnection.close();
+    }
+
+    videoCallPeerConnection = new RTCPeerConnection({
+        iceServers: [
+            { urls: "stun:stun.l.google.com:19302" },
+            { urls: "stun:stun1.l.google.com:19302" }
+        ]
+    });
+
+    videoCallLocalStream.getTracks().forEach(track => {
+        videoCallPeerConnection.addTrack(track, videoCallLocalStream);
+    });
+
+    videoCallPeerConnection.ontrack = event => {
+        if (event.streams && event.streams[0]) {
+            DOM.videoCallRemoteVideo.srcObject = event.streams[0];
+            DOM.videoCallPlaceholder.hidden = true;
+            DOM.videoCallRemoteVideo.play().catch(() => {});
+            videoCallSetStatus("Suhbatdoshingiz bilan bog'landingiz.");
+        }
+    };
+
+    videoCallPeerConnection.onicecandidate = event => {
+        if (!event.candidate || !muloqSocket?.connected) return;
+
+        muloqSocket.emit("video-call:signal", {
+            conversationId: videoCallConversationId,
+            signalType: "ice-candidate",
+            signal: event.candidate
+        });
+    };
+
+    videoCallPeerConnection.onconnectionstatechange = () => {
+        const connectionState = videoCallPeerConnection?.connectionState;
+
+        if (connectionState === "connected") {
+            videoCallSetStatus("Video qo'ng'iroq davom etmoqda.");
+        } else if (connectionState === "connecting") {
+            videoCallSetStatus("Ulanmoqda...");
+        } else if (connectionState === "failed") {
+            showNotification("Video ulanish amalga oshmadi.", "error");
+            videoCallEnd(true);
+        } else if (connectionState === "disconnected") {
+            videoCallSetStatus("Aloqa uzildi. Qayta ulanish kutilmoqda...");
+        }
+    };
+
+    DOM.videoCallLocalVideo.srcObject = videoCallLocalStream;
+    DOM.videoCallLocalVideo.play().catch(error => {
+        console.warn("Mahalliy video avtomatik ijro etilmadi:", error);
+    });
+    DOM.videoCallPlaceholder.hidden = false;
+}
+
+async function videoCallFlushIceCandidates() {
+    if (!videoCallPeerConnection?.remoteDescription) return;
+
+    const candidates = videoCallQueuedIceCandidates.splice(0);
+
+    for (const candidate of candidates) {
+        try {
+            await videoCallPeerConnection.addIceCandidate(
+                new RTCIceCandidate(candidate)
+            );
+        } catch (error) {
+            console.warn("ICE candidate qo'shilmadi:", error);
+        }
+    }
+}
+
+async function videoCallHandleSignal(data) {
+    if (
+        !data ||
+        String(data.conversationId) !== String(videoCallConversationId) ||
+        !videoCallPeerConnection
+    ) {
+        return;
+    }
+
+    try {
+        if (data.signalType === "offer" && videoCallRole === "callee") {
+            await videoCallPeerConnection.setRemoteDescription(
+                new RTCSessionDescription(data.signal)
+            );
+
+            await videoCallFlushIceCandidates();
+
+            const answer = await videoCallPeerConnection.createAnswer();
+
+            await videoCallPeerConnection.setLocalDescription(answer);
+
+            muloqSocket.emit("video-call:signal", {
+                conversationId: videoCallConversationId,
+                signalType: "answer",
+                signal: videoCallPeerConnection.localDescription
+            });
+
+        } else if (
+            data.signalType === "answer" &&
+            videoCallRole === "caller"
+        ) {
+            await videoCallPeerConnection.setRemoteDescription(
+                new RTCSessionDescription(data.signal)
+            );
+
+            await videoCallFlushIceCandidates();
+
+        } else if (data.signalType === "ice-candidate") {
+            if (!videoCallPeerConnection.remoteDescription) {
+                videoCallQueuedIceCandidates.push(data.signal);
+            } else {
+                await videoCallPeerConnection.addIceCandidate(
+                    new RTCIceCandidate(data.signal)
+                );
+            }
+        }
+    } catch (error) {
+        console.error("WebRTC signal xatosi:", error);
+        showNotification("Video ulanishida xatolik yuz berdi.", "error");
+    }
+}
+
+async function videoCallCreateOffer() {
+    if (!videoCallPeerConnection) return;
+
+    try {
+        const offer = await videoCallPeerConnection.createOffer();
+
+        await videoCallPeerConnection.setLocalDescription(offer);
+
+        muloqSocket.emit("video-call:signal", {
+            conversationId: videoCallConversationId,
+            signalType: "offer",
+            signal: videoCallPeerConnection.localDescription
+        });
+
+        videoCallSetStatus("Suhbatdoshingizga ulanmoqda...");
+    } catch (error) {
+        console.error("WebRTC offer xatosi:", error);
+        showNotification("Qo'ng'iroqni ulashda xatolik.", "error");
+        videoCallEnd(true);
+    }
+}
+
+async function videoCallStart() {
+    if (videoCallConversationId) {
+        showNotification("Video qo'ng'iroq allaqachon faol.", "error");
+        return;
+    }
+
+    const selectedUser = getSelectedUser();
+
+    if (!selectedUser?.id) {
+        showNotification("Avval suhbatdoshni tanlang.", "error");
+        return;
+    }
+
+    if (!muloqSocket?.connected) {
+        showNotification("Serverga ulanish kutilmoqda. Qayta urinib ko'ring.", "error");
+        return;
+    }
+
+    let conversation;
+
+    try {
+        conversation = await ensureServerConversation(selectedUser.id);
+
+        if (!conversation?.serverId) {
+            throw new Error("Suhbat topilmadi.");
+        }
+
+        const result = await apiRequest(
+            "/api/face-chat/" +
+            encodeURIComponent(conversation.serverId) +
+            "/status"
+        );
+
+        if (result?.faceChat?.status !== "unlocked") {
+            throw new Error("Avval ikkala tomon Face-to-Chat tanishuviga rozilik berishi kerak.");
+        }
+
+        videoCallConversationId = String(conversation.serverId);
+        videoCallRemoteUserId = String(selectedUser.id);
+        videoCallRole = "caller";
+        videoCallQueuedIceCandidates = [];
+        videoCallIsEnding = false;
+
+        videoCallShowModal();
+        DOM.videoCallTitle.textContent = "Video qo'ng'iroq";
+        videoCallSetStatus("Kamera va mikrofon ishga tushirilmoqda...");
+
+        videoCallLocalStream = await videoCallGetMedia();
+
+        videoCallCreatePeerConnection();
+
+        videoCallSetStatus("Suhbatdoshingiz chaqirilmoqda...");
+
+        muloqSocket.emit("video-call:invite", {
+            conversationId: videoCallConversationId
+        });
+
+    } catch (error) {
+        console.error("Video qo'ng'iroqni boshlash xatosi:", error);
+
+        await videoCallEnd(false);
+
+        showNotification(
+            error.message || "Video qo'ng'iroqni boshlash imkonsiz.",
+            "error"
+        );
+    }
+}
+
+async function videoCallAcceptIncoming() {
+    const incoming = videoCallPendingIncoming;
+
+    if (!incoming || !muloqSocket?.connected) return;
+
+    try {
+        videoCallConversationId = String(incoming.conversationId);
+        videoCallRemoteUserId = String(incoming.callerId);
+        videoCallRole = "callee";
+        videoCallQueuedIceCandidates = [];
+        videoCallIsEnding = false;
+
+        videoCallSetStatus("Kamera va mikrofon ishga tushirilmoqda...");
+
+        videoCallLocalStream = await videoCallGetMedia();
+
+        videoCallCreatePeerConnection();
+
+        muloqSocket.emit("video-call:accept", {
+            conversationId: videoCallConversationId
+        });
+
+        DOM.videoCallAcceptButton.hidden = true;
+        DOM.videoCallDeclineButton.hidden = true;
+        DOM.videoCallEndButton.hidden = false;
+
+        videoCallSetStatus("Qo'ng'iroqqa ulanmoqda...");
+
+    } catch (error) {
+        console.error("Qo'ng'iroqni qabul qilish xatosi:", error);
+
+        muloqSocket.emit("video-call:decline", {
+            conversationId: incoming.conversationId
+        });
+
+        await videoCallEnd(false);
+
+        showNotification(
+            error.message || "Kamera yoki mikrofonni ishga tushirib bo'lmadi.",
+            "error"
+        );
+    }
+}
+
+function videoCallDeclineIncoming() {
+    const incoming = videoCallPendingIncoming;
+
+    if (incoming && muloqSocket?.connected) {
+        muloqSocket.emit("video-call:decline", {
+            conversationId: incoming.conversationId
+        });
+    }
+
+    videoCallPendingIncoming = null;
+    videoCallEnd(false);
+}
+
+async function videoCallEnd(notifyPeer = true) {
+    if (videoCallIsEnding) return;
+
+    videoCallIsEnding = true;
+
+    const conversationId = videoCallConversationId;
+
+    if (notifyPeer && conversationId && muloqSocket?.connected) {
+        muloqSocket.emit("video-call:end", { conversationId });
+    }
+
+    if (videoCallPeerConnection) {
+        videoCallPeerConnection.ontrack = null;
+        videoCallPeerConnection.onicecandidate = null;
+        videoCallPeerConnection.onconnectionstatechange = null;
+        videoCallPeerConnection.close();
+        videoCallPeerConnection = null;
+    }
+
+    if (videoCallLocalStream) {
+        videoCallLocalStream.getTracks().forEach(track => track.stop());
+        videoCallLocalStream = null;
+    }
+
+    DOM.videoCallLocalVideo.srcObject = null;
+    DOM.videoCallRemoteVideo.srcObject = null;
+    DOM.videoCallPlaceholder.hidden = false;
+
+    DOM.videoCallModal.hidden = true;
+    DOM.videoCallAcceptButton.hidden = true;
+    DOM.videoCallDeclineButton.hidden = true;
+
+    videoCallConversationId = null;
+    videoCallRemoteUserId = null;
+    videoCallPendingIncoming = null;
+    videoCallQueuedIceCandidates = [];
+    videoCallRole = null;
+    videoCallMicEnabled = true;
+    videoCallCameraEnabled = true;
+
+    videoCallIsEnding = false;
+}
+
 
 const APP_CONFIG = {
    apiBaseUrl:
@@ -937,6 +1508,50 @@ function cacheDOM() {
         "openProfilePanelButton",
         "callButton",
 
+        // LIVE VIDEO CALL
+        "videoCallModal",
+        "videoCallTitle",
+        "videoCallStatus",
+        "videoCallCloseButton",
+        "videoCallRemoteVideo",
+        "videoCallLocalVideo",
+        "videoCallPlaceholder",
+        "videoCallAcceptButton",
+        "videoCallMicButton",
+        "videoCallCameraButton",
+        "videoCallEndButton",
+        "videoCallDeclineButton",
+
+        // Face-to-Chat
+        "faceVideoButton",
+        "faceVideoModal",
+        "faceVideoCloseButton",
+        "faceVideoLive",
+        "faceVideoPreview",
+        "faceVideoPlaceholder",
+        "faceVideoTimer",
+        "faceVideoStatus",
+        "faceVideoStartButton",
+        "faceVideoStopButton",
+        "faceVideoRetakeButton",
+
+        "faceVideoConfirmButton",
+
+        // Face-to-Chat stage
+        "faceChatStage",
+        "faceChatExpiry",
+        "faceChatMyVideo",
+        "faceChatMyPlayButton",
+        "faceChatMyStatus",
+        "faceChatTheirVideo",
+        "faceChatTheirPlayButton",
+        "faceChatTheirStatus",
+        "faceChatInstruction",
+        "faceChatConsentButton",
+        "faceChatRecordButton",
+        "faceChatDeclineButton",
+        "faceChatRestartButton",
+
         // Message selection
         "messageSelectionBar",
         "selectedMessageCount",
@@ -1356,7 +1971,8 @@ async function loadConversationsFromServer() {
                 lastMessage: item.lastMessageText || "",
                 unreadCount: Number(item.unreadCount) || 0,
                 createdAt: item.lastMessageAt || new Date().toISOString(),
-                updatedAt: item.lastMessageAt || new Date().toISOString()
+                updatedAt: item.lastMessageAt || new Date().toISOString(),
+                faceChat: item.faceChat || { required: false, status: "not_required" }
             };
         });
 
@@ -2292,6 +2908,312 @@ async function unblockUser(userId) {
    18. OPEN CHAT
 ========================================================= */
 
+
+function clearFaceChatVideoElements() {
+    for (const element of [
+        DOM.faceChatMyVideo,
+        DOM.faceChatTheirVideo
+    ]) {
+        if (!element) continue;
+
+        element.pause();
+        element.onended = null;
+        element.ontimeupdate = null;
+        element.removeAttribute("src");
+        element.load();
+        element.hidden = true;
+        element.dataset.faceChatOwner = "";
+
+        const playButton = document.getElementById(
+            element.id === "faceChatMyVideo"
+                ? "faceChatMyPlayButton"
+                : "faceChatTheirPlayButton"
+        );
+        if (playButton) playButton.hidden = true;
+    }
+}
+
+async function refreshFaceChatPanel(userId) {
+    if (!state.isAuthenticated || !state.currentUser) {
+        DOM.faceChatStage.hidden = true;
+        DOM.messagesContainer.hidden = false;
+        DOM.messageComposer.hidden = false;
+        return;
+    }
+
+    try {
+        const conversation = await ensureServerConversation(userId);
+
+        const result = await apiRequest(
+            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/status`
+        );
+
+        if (String(state.selectedUserId) !== String(userId)) return;
+
+        const faceChat = result.faceChat;
+
+        if (!faceChat) {
+            throw new Error("Face-to-Chat holati serverdan olinmadi.");
+        }
+
+        conversation.faceChat = {
+            required: true,
+            status: faceChat.status
+        };
+
+        if (faceChat.status === "unlocked") {
+            clearFaceChatVideoElements();
+
+            DOM.faceChatStage.hidden = true;
+            DOM.messagesContainer.hidden = false;
+            DOM.messageComposer.hidden = false;
+
+            await loadServerMessages(userId);
+            return;
+        }
+
+        DOM.messagesContainer.hidden = true;
+        DOM.messageComposer.hidden = true;
+        DOM.faceChatStage.hidden = false;
+
+        const currentId = String(state.currentUser.id);
+        const otherId = String(userId);
+
+        const expiry = faceChat.expiresAt
+            ? new Date(faceChat.expiresAt)
+            : null;
+
+        DOM.faceChatExpiry.textContent = expiry && !Number.isNaN(expiry.getTime())
+            ? "Taklif muddati: " + expiry.toLocaleString("uz-UZ")
+            : "";
+
+        const isPending = faceChat.status === "pending";
+        const canRestart = ["expired", "declined"].includes(faceChat.status);
+
+        DOM.faceChatRestartButton.hidden = !canRestart;
+        DOM.faceChatRestartButton.disabled = !canRestart;
+
+        DOM.faceChatRecordButton.disabled =
+            !isPending || faceChat.mine.videoUploaded;
+
+        DOM.faceChatDeclineButton.hidden = !(
+            isPending && faceChat.mine.videoUploaded
+        );
+        DOM.faceChatDeclineButton.disabled = !(
+            isPending && faceChat.mine.videoUploaded
+        );
+
+        const canApprove = Boolean(faceChat.isInitiator);
+
+        DOM.faceChatConsentButton.hidden = !canApprove;
+        DOM.faceChatConsentButton.disabled = !(
+            isPending &&
+            canApprove &&
+            faceChat.mine.videoUploaded &&
+            faceChat.theirs.videoUploaded &&
+            faceChat.mine.viewedTheirVideo
+        );
+
+        if (faceChat.status === "expired") {
+            DOM.faceChatInstruction.textContent =
+                "Tanishuv taklifining 24 soatlik muddati tugadi.";
+        } else if (faceChat.status === "declined") {
+            DOM.faceChatInstruction.textContent =
+                "Bu tanishuv taklifi rad etilgan.";
+        } else if (faceChat.status !== "pending") {
+            DOM.faceChatInstruction.textContent =
+                "Tanishuv hozircha davom ettirilmaydi.";
+        } else if (!faceChat.mine.videoUploaded) {
+            DOM.faceChatInstruction.textContent =
+                "Tanishuvni boshlash uchun avval o'z video salomingizni yuboring.";
+        } else if (!faceChat.theirs.videoUploaded) {
+            DOM.faceChatInstruction.textContent =
+                "Videongiz yuborildi. Endi suhbatdoshingiz videosini kuting.";
+        } else if (!faceChat.isInitiator) {
+            DOM.faceChatInstruction.textContent =
+                "Videongiz yuborildi. Tanishuvni boshlash qarorini birinchi video yuborgan foydalanuvchi beradi.";
+        } else if (!faceChat.mine.viewedTheirVideo) {
+            DOM.faceChatInstruction.textContent =
+                "Suhbatdoshingiz videosini tomosha qiling. Keyin tanishuvni boshlashga qaror qilishingiz mumkin.";
+        } else {
+            DOM.faceChatInstruction.textContent =
+                "Ikkala video ham tayyor. Tanishuvni boshlash uchun tugmani bosing.";
+        }
+
+        DOM.faceChatMyStatus.textContent = faceChat.mine.videoUploaded
+            ? "Videongiz yuborilgan"
+            : "Video yuborilmagan";
+
+        DOM.faceChatTheirStatus.textContent = faceChat.theirs.videoUploaded
+            ? (faceChat.theirs.viewedTheirVideo
+                ? "Suhbatdoshingiz sizning videongizni ko'rgan"
+                : "Video yuborilgan")
+            : "Video kutilmoqda";
+
+        async function loadPrivateVideo(element, ownerId, uploaded, statusElement, emptyText, isOther) {
+            if (!isPending) {
+                element.pause();
+                element.removeAttribute("src");
+                element.load();
+                element.hidden = true;
+                element.dataset.faceChatOwner = "";
+                statusElement.textContent = faceChat.status === "expired"
+                    ? "Taklif muddati tugagan"
+                    : faceChat.status === "declined"
+                        ? "Taklif rad etilgan"
+                        : emptyText;
+                return;
+            }
+
+            if (!uploaded) {
+                element.pause();
+                element.removeAttribute("src");
+                element.load();
+                element.hidden = true;
+                element.dataset.faceChatOwner = "";
+                statusElement.textContent = emptyText;
+                return;
+            }
+
+            if (
+                element.dataset.faceChatOwner === ownerId &&
+                element.src &&
+                !element.paused
+            ) {
+                return;
+            }
+
+            try {
+                const videoResult = await apiRequest(
+                    `/api/face-chat/${encodeURIComponent(conversation.serverId)}/video/${encodeURIComponent(ownerId)}`
+                );
+
+                if (String(state.selectedUserId) !== String(userId)) return;
+
+                if (!videoResult.videoUrl) {
+                    throw new Error("Video havolasi topilmadi.");
+                }
+
+                element.autoplay = false;
+                element.loop = false;
+                element.muted = false;
+                element.volume = 1;
+                element.controls = false;
+                element.playsInline = true;
+                element.preload = "auto";
+
+                element.crossOrigin = "anonymous";
+                element.src = videoResult.videoUrl;
+                element.dataset.faceChatOwner = ownerId;
+                element.hidden = false;
+
+                const playButton = document.getElementById(
+                    element.id === "faceChatMyVideo"
+                        ? "faceChatMyPlayButton"
+                        : "faceChatTheirPlayButton"
+                );
+
+                if (playButton) playButton.hidden = false;
+                statusElement.textContent = "Ko'rish uchun Play tugmasini bosing";
+
+                // Video birinchi kadrini poster sifatida tayyorlash.
+                element.onloadeddata = () => {
+                    try {
+                        const canvas = document.createElement("canvas");
+                        canvas.width = element.videoWidth;
+                        canvas.height = element.videoHeight;
+
+                        const context = canvas.getContext("2d");
+                        if (!context || !canvas.width || !canvas.height) return;
+
+                        context.drawImage(element, 0, 0, canvas.width, canvas.height);
+                        element.poster = canvas.toDataURL("image/jpeg", 0.82);
+                    } catch (error) {
+                        console.warn("Video posterini tayyorlab bo'lmadi:", error);
+                    }
+                };
+
+                element.onplay = async () => {
+                    if (playButton) playButton.hidden = true;
+
+                    if (!isOther || element.dataset.faceChatViewed === "true") {
+                        return;
+                    }
+
+                    element.dataset.faceChatViewed = "true";
+
+                    try {
+                        await apiRequest(
+                            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/viewed`,
+                            { method: "POST", body: {} }
+                        );
+
+                        await refreshFaceChatPanel(userId);
+                    } catch (error) {
+                        element.dataset.faceChatViewed = "false";
+                        console.error("Video ko'rilganini qayd etish xatosi:", error);
+                    }
+                };
+
+                element.onpause = () => {
+                    if (playButton && !element.ended) {
+                        playButton.hidden = false;
+                    }
+                };
+
+                element.onended = () => {
+                    element.currentTime = 0;
+                    if (playButton) playButton.hidden = false;
+                };
+
+                // Video faqat foydalanuvchi Play tugmasini bosganda boshlanadi.
+            } catch (error) {
+                console.error("Face-to-Chat video olish xatosi:", error);
+                statusElement.textContent = "Videoni yuklab bo'lmadi. Qayta urinib ko'ring.";
+            }
+        }
+
+        await Promise.all([
+            loadPrivateVideo(
+                DOM.faceChatMyVideo,
+                currentId,
+                faceChat.mine.videoUploaded,
+                DOM.faceChatMyStatus,
+                "Video yuborilmagan",
+                false
+            ),
+            loadPrivateVideo(
+                DOM.faceChatTheirVideo,
+                otherId,
+                faceChat.theirs.videoUploaded,
+                DOM.faceChatTheirStatus,
+                "Suhbatdoshingiz videosi kutilmoqda",
+                true
+            )
+        ]);
+
+    } catch (error) {
+        if (error.status === 404) {
+            DOM.faceChatStage.hidden = true;
+            DOM.messagesContainer.hidden = false;
+            DOM.messageComposer.hidden = false;
+            await loadServerMessages(userId);
+            return;
+        }
+
+        console.error("Face-to-Chat holatini olish xatosi:", error);
+
+        if (String(state.selectedUserId) === String(userId)) {
+            DOM.faceChatStage.hidden = false;
+            DOM.messagesContainer.hidden = true;
+            DOM.messageComposer.hidden = true;
+            DOM.faceChatInstruction.textContent =
+                "Tanishuv holatini serverdan olib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.";
+        }
+    }
+}
+
+
 function openChat(userId) {
     const user = getUser(userId);
 
@@ -2314,8 +3236,11 @@ function openChat(userId) {
 
     DOM.welcomeScreen.hidden = true;
     DOM.chatHeader.hidden = false;
-    DOM.messagesContainer.hidden = false;
-    DOM.messageComposer.hidden = false;
+
+    // Face-to-Chat tekshirilguncha oddiy chat yopiq turadi.
+    DOM.faceChatStage.hidden = true;
+    DOM.messagesContainer.hidden = state.isAuthenticated;
+    DOM.messageComposer.hidden = state.isAuthenticated;
 
     DOM.chatUserName.textContent = `${user.name}, ${user.age}`;
     DOM.chatUserAvatar.src = user.avatar || APP_CONFIG.defaultAvatar;
@@ -2330,7 +3255,11 @@ function openChat(userId) {
    renderMessages();
 
 if (state.isAuthenticated) {
-    loadServerMessages(userId);
+    refreshFaceChatPanel(userId);
+} else {
+    DOM.faceChatStage.hidden = true;
+    DOM.messagesContainer.hidden = false;
+    DOM.messageComposer.hidden = false;
 }
     renderProfile(user);
     renderPeople();
@@ -3449,6 +4378,597 @@ function bindAuthEvents() {
 
 
 
+
+
+// =====================================================
+// FACE-TO-CHAT — LOCAL VIDEO GREETING
+// =====================================================
+
+let faceVideoStream = null;
+let faceVideoRecorder = null;
+let faceVideoChunks = [];
+let faceVideoBlob = null;
+let faceVideoUrl = null;
+let faceVideoTimerInterval = null;
+let faceVideoStartedAt = 0;
+let faceVideoSession = 0;
+
+function faceVideoSetStatus(message) {
+    if (DOM.faceVideoStatus) {
+        DOM.faceVideoStatus.textContent = message;
+    }
+}
+
+function faceVideoStopTracks() {
+    if (faceVideoStream) {
+        faceVideoStream.getTracks().forEach(track => track.stop());
+        faceVideoStream = null;
+    }
+
+    if (DOM.faceVideoLive) {
+        DOM.faceVideoLive.srcObject = null;
+    }
+}
+
+function faceVideoClearTimer() {
+    if (faceVideoTimerInterval) {
+        clearInterval(faceVideoTimerInterval);
+        faceVideoTimerInterval = null;
+    }
+}
+
+function faceVideoFormatTime(seconds) {
+    const value = Math.max(0, Math.floor(seconds));
+    return "00:" + String(value).padStart(2, "0");
+}
+
+function faceVideoUpdateTimer() {
+    const elapsed = (Date.now() - faceVideoStartedAt) / 1000;
+
+    if (DOM.faceVideoTimer) {
+        DOM.faceVideoTimer.textContent =
+            faceVideoFormatTime(Math.min(elapsed, 3)) + " / 00:03";
+    }
+
+    if (elapsed >= 3) {
+        faceVideoFinishRecording(true);
+    }
+}
+
+function faceVideoResetPreview() {
+    if (faceVideoUrl) {
+        URL.revokeObjectURL(faceVideoUrl);
+        faceVideoUrl = null;
+    }
+
+    faceVideoBlob = null;
+    faceVideoChunks = [];
+
+    if (DOM.faceVideoPreview) {
+        DOM.faceVideoPreview.pause();
+        DOM.faceVideoPreview.removeAttribute("src");
+        DOM.faceVideoPreview.load();
+        DOM.faceVideoPreview.hidden = true;
+    }
+
+    if (DOM.faceVideoLive) {
+        DOM.faceVideoLive.hidden = false;
+    }
+
+    if (DOM.faceVideoPlaceholder) {
+        DOM.faceVideoPlaceholder.hidden = false;
+    }
+
+    if (DOM.faceVideoStartButton) {
+        DOM.faceVideoStartButton.hidden = true;
+        DOM.faceVideoStartButton.disabled = false;
+    }
+
+    if (DOM.faceVideoStopButton) {
+        DOM.faceVideoStopButton.disabled = true;
+    }
+
+    if (DOM.faceVideoRetakeButton) {
+        DOM.faceVideoRetakeButton.hidden = true;
+    }
+
+    if (DOM.faceVideoConfirmButton) {
+        DOM.faceVideoConfirmButton.disabled = true;
+    }
+
+    if (DOM.faceVideoTimer) {
+        DOM.faceVideoTimer.textContent = "00:00 / 00:05";
+    }
+}
+
+function faceVideoOpenModal() {
+    if (!state.selectedUserId) {
+        showNotification("Avval suhbatdoshni tanlang.", "error");
+        return;
+    }
+
+    faceVideoSession++;
+    faceVideoClearTimer();
+    faceVideoStopTracks();
+
+    if (faceVideoRecorder && faceVideoRecorder.state !== "inactive") {
+        try {
+            faceVideoRecorder.stop();
+        } catch (error) {}
+    }
+
+    faceVideoRecorder = null;
+    faceVideoResetPreview();
+
+    DOM.faceVideoModal.hidden = false;
+    faceVideoSetStatus("Kamera ochilmoqda. Video avtomatik yoziladi...");
+    faceVideoStartRecording();
+}
+
+function faceVideoCloseModal() {
+    faceVideoSession++;
+    faceVideoClearTimer();
+
+    const recorder = faceVideoRecorder;
+    faceVideoRecorder = null;
+
+    if (recorder && recorder.state !== "inactive") {
+        try {
+            recorder.stop();
+        } catch (error) {}
+    }
+
+    faceVideoStopTracks();
+    faceVideoResetPreview();
+
+    if (DOM.faceVideoModal) {
+        DOM.faceVideoModal.hidden = true;
+    }
+}
+
+async function faceVideoStartRecording() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+        faceVideoSetStatus("Kamera ishlashi uchun HTTPS yoki localhost kerak.");
+        return;
+    }
+
+    if (typeof MediaRecorder === "undefined") {
+        faceVideoSetStatus("Bu brauzer video yozishni qo‘llab-quvvatlamaydi.");
+        return;
+    }
+
+    const session = ++faceVideoSession;
+
+    try {
+        faceVideoSetStatus("Kamera ochilmoqda...");
+
+        faceVideoStream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: {
+                facingMode: "user",
+                width: { ideal: 640 },
+                height: { ideal: 640 },
+                frameRate: { ideal: 24, max: 30 }
+            }
+        });
+
+        if (session !== faceVideoSession) {
+            faceVideoStopTracks();
+            return;
+        }
+
+        DOM.faceVideoLive.srcObject = faceVideoStream;
+        DOM.faceVideoLive.hidden = false;
+        DOM.faceVideoPlaceholder.hidden = true;
+        DOM.faceVideoPreview.hidden = true;
+
+        await DOM.faceVideoLive.play();
+
+        let mimeType = "";
+
+        const mimeOptions = [
+            "video/webm;codecs=vp8,opus",
+            "video/webm;codecs=vp9,opus",
+            "video/webm"
+        ];
+
+        for (const type of mimeOptions) {
+            if (MediaRecorder.isTypeSupported(type)) {
+                mimeType = type;
+                break;
+            }
+        }
+
+        faceVideoRecorder = mimeType
+            ? new MediaRecorder(faceVideoStream, { mimeType })
+            : new MediaRecorder(faceVideoStream);
+
+        faceVideoChunks = [];
+        faceVideoStartedAt = Date.now();
+
+        const recorder = faceVideoRecorder;
+
+        recorder.ondataavailable = event => {
+            if (event.data && event.data.size > 0) {
+                faceVideoChunks.push(event.data);
+            }
+        };
+
+        recorder.onerror = () => {
+            faceVideoSetStatus("Video yozishda xatolik yuz berdi.");
+            faceVideoClearTimer();
+            faceVideoStopTracks();
+
+            if (DOM.faceVideoStartButton) {
+                DOM.faceVideoStartButton.disabled = false;
+            }
+
+            if (DOM.faceVideoStopButton) {
+                DOM.faceVideoStopButton.disabled = true;
+            }
+        };
+
+        recorder.onstop = () => {
+            if (session !== faceVideoSession) return;
+
+            faceVideoClearTimer();
+            faceVideoStopTracks();
+
+            faceVideoBlob = new Blob(faceVideoChunks, {
+                type: recorder.mimeType || "video/webm"
+            });
+
+            faceVideoRecorder = null;
+
+            if (!faceVideoBlob.size) {
+                faceVideoSetStatus("Video yozilmadi. Qayta urinib ko‘ring.");
+                return;
+            }
+
+            faceVideoUrl = URL.createObjectURL(faceVideoBlob);
+
+            DOM.faceVideoPreview.src = faceVideoUrl;
+            DOM.faceVideoPreview.hidden = false;
+            DOM.faceVideoLive.hidden = true;
+            DOM.faceVideoPlaceholder.hidden = true;
+
+            DOM.faceVideoStartButton.hidden = true;
+            DOM.faceVideoStopButton.disabled = true;
+            DOM.faceVideoRetakeButton.hidden = false;
+            DOM.faceVideoConfirmButton.disabled = false;
+
+            faceVideoSetStatus("Video tayyor. Ko‘rib chiqing yoki qayta yozing.");
+        };
+
+        recorder.start(250);
+
+        DOM.faceVideoStartButton.disabled = true;
+        DOM.faceVideoStopButton.disabled = false;
+
+        faceVideoSetStatus("Video yozilmoqda... Maksimal 3 soniya.");
+
+        faceVideoTimerInterval = setInterval(faceVideoUpdateTimer, 200);
+
+    } catch (error) {
+        faceVideoStopTracks();
+
+        if (session === faceVideoSession) {
+            faceVideoSetStatus(
+                "Kameraga ruxsat berilmadi yoki kamera ochilmadi. Ruxsatlarni tekshiring."
+            );
+
+            DOM.faceVideoStartButton.disabled = false;
+            DOM.faceVideoStopButton.disabled = true;
+        }
+
+        console.error("Face-to-Chat kamera xatosi:", error);
+    }
+}
+
+function faceVideoFinishRecording(force = false) {
+    if (!faceVideoRecorder || faceVideoRecorder.state === "inactive") {
+        return;
+    }
+
+    const elapsed = (Date.now() - faceVideoStartedAt) / 1000;
+
+    faceVideoClearTimer();
+
+    if (DOM.faceVideoStopButton) {
+        DOM.faceVideoStopButton.disabled = true;
+    }
+
+    faceVideoSetStatus("Video tayyorlanmoqda...");
+
+    try {
+        faceVideoRecorder.stop();
+    } catch (error) {
+        console.error("Video to‘xtatish xatosi:", error);
+        faceVideoSetStatus("Videoni to‘xtatishda xatolik yuz berdi.");
+    }
+}
+
+function faceVideoRetake() {
+    faceVideoSession++;
+    faceVideoClearTimer();
+
+    const oldRecorder = faceVideoRecorder;
+    faceVideoRecorder = null;
+
+    if (oldRecorder && oldRecorder.state !== "inactive") {
+        try {
+            oldRecorder.stop();
+        } catch (error) {}
+    }
+
+    faceVideoStopTracks();
+    faceVideoResetPreview();
+
+    faceVideoSetStatus("Qayta video yozilmoqda...");
+    faceVideoStartRecording();
+}
+
+async function faceVideoConfirm() {
+    if (!faceVideoBlob || !faceVideoBlob.size) {
+        faceVideoSetStatus("Avval video yozing.");
+        return;
+    }
+
+    if (!state.isAuthenticated || !state.currentUser) {
+        faceVideoSetStatus("Avval hisobingizga kiring.");
+        return;
+    }
+
+    if (faceVideoBlob.size > 15 * 1024 * 1024) {
+        faceVideoSetStatus("Video hajmi 15 MB dan oshmasligi kerak.");
+        return;
+    }
+
+    const targetUserId = String(state.selectedUserId || "");
+
+    if (!targetUserId) {
+        faceVideoSetStatus("Avval suhbatdoshni tanlang.");
+        return;
+    }
+
+    const button = DOM.faceVideoConfirmButton;
+    if (button?.disabled) return;
+
+    if (button) button.disabled = true;
+
+    try {
+        faceVideoSetStatus("Suhbat ma'lumotlari tekshirilmoqda...");
+
+        const conversation = await ensureServerConversation(targetUserId);
+
+        if (!conversation?.serverId) {
+            throw new Error("Server suhbat ID si topilmadi.");
+        }
+
+        const contentType = String(faceVideoBlob.type || "video/webm")
+            .split(";")[0]
+            .trim()
+            .toLowerCase();
+
+        if (!["video/webm", "video/mp4"].includes(contentType)) {
+            throw new Error("Video formati qo'llab-quvvatlanmaydi.");
+        }
+
+        faceVideoSetStatus("Xavfsiz yuklash manzili olinmoqda...");
+
+        const uploadInfo = await apiRequest(
+            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/video/upload-url`,
+            {
+                method: "POST",
+                body: { contentType }
+            }
+        );
+
+        if (!uploadInfo?.uploadUrl || !uploadInfo?.headers) {
+            throw new Error("Server yuklash manzilini qaytarmadi.");
+        }
+
+        faceVideoSetStatus("Video maxfiy R2 omboriga yuklanmoqda...");
+
+        const uploadResponse = await fetch(uploadInfo.uploadUrl, {
+            method: "PUT",
+            headers: uploadInfo.headers,
+            body: faceVideoBlob
+        });
+
+        if (!uploadResponse.ok) {
+            throw new Error("R2 yuklash xatosi: HTTP " + uploadResponse.status);
+        }
+
+        faceVideoSetStatus("Video serverda tekshirilmoqda...");
+
+        await apiRequest(
+            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/video/confirm`,
+            {
+                method: "POST",
+                body: {}
+            }
+        );
+
+        faceVideoSetStatus("Video muvaffaqiyatli yuklandi va tasdiqlandi.");
+
+        await refreshFaceChatPanel(targetUserId);
+        faceVideoCloseModal();
+
+        showNotification("Video Face-to-Chat uchun muvaffaqiyatli yuborildi.");
+
+        console.log("Face-to-Chat video R2 ga yuklandi:", {
+            conversationId: conversation.serverId,
+            size: faceVideoBlob.size,
+            type: contentType
+        });
+
+    } catch (error) {
+        console.error("Face-to-Chat video yuklash xatosi:", error);
+
+        faceVideoSetStatus(
+            error.message || "Video yuborishda xatolik yuz berdi."
+        );
+
+        showNotification(error.message || "Videoni yuborib bo'lmadi.");
+
+    } finally {
+        if (button) button.disabled = false;
+    }
+}
+
+
+
+const faceChatUnlockAnimations = new Map();
+
+async function playFaceChatUnlockAnimation(userId, conversationId) {
+    const key = String(conversationId);
+
+    if (faceChatUnlockAnimations.has(key)) {
+        return faceChatUnlockAnimations.get(key);
+    }
+
+    const conversation = getConversation(userId);
+
+    if (
+        !conversation ||
+        String(conversation.serverId) !== key ||
+        String(state.selectedUserId) !== String(userId)
+    ) {
+        return false;
+    }
+
+    const stage = DOM.faceChatStage;
+
+    if (!stage || stage.hidden) {
+        await refreshFaceChatPanel(userId);
+        return false;
+    }
+
+    const animationPromise = (async () => {
+        stage.classList.add("is-unlocking");
+
+        await new Promise(resolve => window.setTimeout(resolve, 1700));
+
+        stage.classList.remove("is-unlocking");
+
+        await refreshFaceChatPanel(userId);
+
+        showNotification(
+            "Tabriklaymiz! Maroqli suhbat! ❤️",
+            "success"
+        );
+
+        return true;
+    })();
+
+    faceChatUnlockAnimations.set(key, animationPromise);
+
+    try {
+        return await animationPromise;
+    } finally {
+        faceChatUnlockAnimations.delete(key);
+    }
+}
+
+
+async function faceChatGiveConsent() {
+    const userId = state.selectedUserId;
+
+    if (!userId || !state.isAuthenticated) return;
+
+    try {
+        const conversation = await ensureServerConversation(userId);
+
+        const result = await apiRequest(
+            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/consent`,
+            { method: "POST", body: {} }
+        );
+
+        if (result.unlocked || result.status === "unlocked") {
+            await playFaceChatUnlockAnimation(
+                userId,
+                conversation.serverId
+            );
+        } else {
+            await refreshFaceChatPanel(userId);
+
+            showNotification(
+                "Roziligingiz yuborildi. Suhbatdoshingiz javobi kutilmoqda.",
+                "success"
+            );
+        }
+    } catch (error) {
+        console.error("Face-to-Chat rozilik xatosi:", error);
+        showNotification(
+            error.message || "Rozilik yuborilmadi.",
+            "error"
+        );
+    }
+}
+
+
+async function faceChatDecline() {
+    const userId = state.selectedUserId;
+
+    if (!userId || !state.isAuthenticated) return;
+
+    const confirmed = window.confirm(
+        "Tanishuv taklifini rad etmoqchimisiz? Yuklangan videolar o'chiriladi."
+    );
+
+    if (!confirmed) return;
+
+    try {
+        const conversation = await ensureServerConversation(userId);
+
+        await apiRequest(
+            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/decline`,
+            { method: "POST", body: {} }
+        );
+
+        await refreshFaceChatPanel(userId);
+
+        showNotification(
+            "Tanishuv taklifi rad etildi.",
+            "success"
+        );
+    } catch (error) {
+        console.error("Face-to-Chat rad etish xatosi:", error);
+        showNotification(
+            error.message || "Taklifni rad etib bo'lmadi.",
+            "error"
+        );
+    }
+}
+
+
+async function faceChatRestart() {
+    const userId = state.selectedUserId;
+    if (!userId || !state.isAuthenticated) return;
+
+    if (!window.confirm("Yangi Face-to-Chat taklifini yubormoqchimisiz? Taklif 24 soat amal qiladi.")) return;
+
+    const button = DOM.faceChatRestartButton;
+    if (button) button.disabled = true;
+
+    try {
+        const conversation = await ensureServerConversation(userId);
+        await apiRequest(
+            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/restart`,
+            { method: "POST", body: {} }
+        );
+
+        await refreshFaceChatPanel(userId);
+        showNotification("Yangi Face-to-Chat taklifi yuborildi.", "success");
+    } catch (error) {
+        console.error("Face-to-Chat qayta taklif xatosi:", error);
+        showNotification(error.message || "Yangi taklif yuborilmadi.", "error");
+        if (button) button.disabled = false;
+    }
+}
+
+
 function bindEvents() {
     // Authentication
     bindAuthEvents();
@@ -3628,6 +5148,99 @@ document.addEventListener("click", event => {
 
     DOM.emojiPicker.hidden = true;
 });
+    // Face-to-Chat video greeting
+    // LIVE VIDEO CALL — boshqaruv tugmalari
+    DOM.faceVideoButton?.addEventListener("click", videoCallStart);
+    DOM.videoCallAcceptButton?.addEventListener("click", videoCallAcceptIncoming);
+    DOM.videoCallDeclineButton?.addEventListener("click", videoCallDeclineIncoming);
+    DOM.videoCallEndButton?.addEventListener("click", () => videoCallEnd(true));
+
+    DOM.videoCallCloseButton?.addEventListener("click", () => {
+        if (videoCallPendingIncoming && !videoCallConversationId) {
+            videoCallDeclineIncoming();
+        } else {
+            videoCallEnd(true);
+        }
+    });
+
+    DOM.videoCallMicButton?.addEventListener("click", () => {
+        if (!videoCallLocalStream) return;
+
+        videoCallMicEnabled = !videoCallMicEnabled;
+
+        videoCallLocalStream.getAudioTracks().forEach(track => {
+            track.enabled = videoCallMicEnabled;
+        });
+
+        DOM.videoCallMicButton.innerHTML = videoCallMicEnabled
+            ? '<i class="fa-solid fa-microphone"></i> Mikrofon'
+            : '<i class="fa-solid fa-microphone-slash"></i> Ovoz o‘chiq';
+    });
+
+    DOM.videoCallCameraButton?.addEventListener("click", () => {
+        if (!videoCallLocalStream) return;
+
+        videoCallCameraEnabled = !videoCallCameraEnabled;
+
+        videoCallLocalStream.getVideoTracks().forEach(track => {
+            track.enabled = videoCallCameraEnabled;
+        });
+
+        DOM.videoCallCameraButton.innerHTML = videoCallCameraEnabled
+            ? '<i class="fa-solid fa-video"></i> Kamera'
+            : '<i class="fa-solid fa-video-slash"></i> Kamera o‘chiq';
+    });
+
+    DOM.videoCallModal?.addEventListener("click", event => {
+        if (event.target !== DOM.videoCallModal) return;
+
+        if (videoCallPendingIncoming && !videoCallConversationId) {
+            videoCallDeclineIncoming();
+        } else {
+            videoCallEnd(true);
+        }
+    });
+
+    // Face-to-Chat video greeting — avvalgidek qoladi
+
+    DOM.faceChatRecordButton?.addEventListener("click", faceVideoOpenModal);
+    DOM.faceVideoCloseButton?.addEventListener("click", faceVideoCloseModal);
+    DOM.faceVideoStartButton?.addEventListener("click", faceVideoStartRecording);
+    DOM.faceVideoStopButton?.addEventListener("click", () => faceVideoFinishRecording(false));
+    DOM.faceVideoRetakeButton?.addEventListener("click", faceVideoRetake);
+    DOM.faceVideoConfirmButton?.addEventListener("click", faceVideoConfirm);
+    DOM.faceChatConsentButton?.addEventListener("click", faceChatGiveConsent);
+    DOM.faceChatDeclineButton?.addEventListener("click", faceChatDecline);
+    DOM.faceChatRestartButton?.addEventListener("click", faceChatRestart);
+
+    DOM.faceChatMyPlayButton?.addEventListener("click", async () => {
+        try {
+            DOM.faceChatMyVideo.muted = false;
+            DOM.faceChatMyVideo.volume = 1;
+            await DOM.faceChatMyVideo.play();
+        } catch (error) {
+            console.error("O'z videosini ijro etish xatosi:", error);
+            showNotification("Videoni ijro etib bo'lmadi.", "error");
+        }
+    });
+
+    DOM.faceChatTheirPlayButton?.addEventListener("click", async () => {
+        try {
+            DOM.faceChatTheirVideo.muted = false;
+            DOM.faceChatTheirVideo.volume = 1;
+            await DOM.faceChatTheirVideo.play();
+        } catch (error) {
+            console.error("Suhbatdosh videosini ijro etish xatosi:", error);
+            showNotification("Videoni ijro etib bo'lmadi.", "error");
+        }
+    });
+
+    DOM.faceVideoModal?.addEventListener("click", event => {
+        if (event.target === DOM.faceVideoModal) {
+            faceVideoCloseModal();
+        }
+    });
+
     // Profile
     // Mobil telefonda suhbatdosh profilini ochish
 DOM.openProfilePanelButton?.addEventListener("click", () => {

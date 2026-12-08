@@ -565,6 +565,85 @@
         </section>
 
 
+
+        <!-- FACE-TO-CHAT TANISHUV PANELI -->
+        <section class="face-chat-stage" id="faceChatStage" hidden>
+            <div class="face-chat-stage-header">
+                <h2>Face-to-Chat</h2>
+                <p>Avval yuzma-yuz tanishuv. Keyin muloqot.</p>
+                <p id="faceChatExpiry"></p>
+            </div>
+
+            <div class="face-chat-videos">
+                <article class="face-chat-video-card">
+                    <h3>Sizning videongiz</h3>
+                    <div class="face-chat-player">
+                        <video id="faceChatMyVideo" playsinline preload="auto" hidden></video>
+                        <button type="button" class="face-chat-play-button" id="faceChatMyPlayButton" aria-label="O'z videongizni ijro etish" hidden>
+                            <i class="fa-solid fa-play"></i>
+                        </button>
+                    </div>
+                    <p id="faceChatMyStatus">Video yuborilmagan</p>
+                </article>
+
+                <article class="face-chat-video-card">
+                    <h3>Suhbatdoshingiz videosi</h3>
+                    <div class="face-chat-player">
+                        <video id="faceChatTheirVideo" playsinline preload="auto" hidden></video>
+                        <button type="button" class="face-chat-play-button" id="faceChatTheirPlayButton" aria-label="Suhbatdoshingiz videosini ijro etish" hidden>
+                            <i class="fa-solid fa-play"></i>
+                        </button>
+                    </div>
+                    <p id="faceChatTheirStatus">Video kutilmoqda</p>
+                </article>
+            </div>
+
+            <div class="face-chat-record-area">
+                <button
+                    type="button"
+                    class="face-chat-consent-button"
+                    id="faceChatRecordButton"
+                >
+                    <i class="fa-solid fa-video"></i>
+                    Video yozish / yuborish
+                </button>
+            </div>
+
+            <div class="face-chat-consent-area">
+                <p id="faceChatInstruction">
+                    Birinchi salomni video orqali yuboring.
+                </p>
+
+                <button
+                    type="button"
+                    class="face-chat-consent-button"
+                    id="faceChatConsentButton"
+                    disabled
+                >
+                    Menga yoqdi, tanishishni boshlash
+                </button>
+
+                <button
+                    type="button"
+                    class="face-chat-decline-button"
+                    id="faceChatDeclineButton"
+                    hidden
+                >
+                    Tanishuvni rad etish
+                </button>
+
+                <button
+                    type="button"
+                    class="face-chat-consent-button"
+                    id="faceChatRestartButton"
+                    hidden
+                >
+                    <i class="fa-solid fa-rotate-right"></i>
+                    Yangi tanishuv taklifini yuborish
+                </button>
+            </div>
+        </section>
+
         <!-- BOSHLANG'ICH OYNA -->
         <section class="welcome-screen" id="welcomeScreen">
 
@@ -662,6 +741,15 @@
                     accept="image/jpeg,image/png,image/webp"
                     hidden
                 >
+
+                <button
+                    class="icon-button"
+                    id="faceVideoButton"
+                    type="button"
+                    aria-label="Video qo'ng'iroq qilish" title="Video qo'ng'iroq"
+                >
+                    <i class="fa-solid fa-video"></i>
+                </button>
 
                 <button
                     class="icon-button"
@@ -1183,6 +1271,96 @@
 <!-- ======================================
      XABARNOMALAR
 ======================================= -->
+
+<div class="face-video-modal" id="faceVideoModal" hidden>
+    <div class="face-video-dialog" role="dialog" aria-modal="true" aria-labelledby="faceVideoTitle">
+        <div class="face-video-header">
+            <div>
+                <h2 id="faceVideoTitle">Face-to-Chat</h2>
+                <p>Avval yuzma-yuz tanishuv. Keyin muloqot.</p>
+            </div>
+            <button type="button" class="icon-button" id="faceVideoCloseButton" aria-label="Yopish">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <div class="face-video-stage">
+            <video id="faceVideoLive" autoplay muted playsinline></video>
+            <video id="faceVideoPreview" controls playsinline hidden></video>
+            <div class="face-video-placeholder" id="faceVideoPlaceholder">
+                <i class="fa-solid fa-camera"></i>
+                <span>Kamera tayyorlanmoqda...</span>
+            </div>
+        </div>
+
+        <div class="face-video-timer" id="faceVideoTimer">00:00 / 00:03</div>
+        <p class="face-video-status" id="faceVideoStatus">
+            Kamera ochilishi bilan video avtomatik yoziladi.
+        </p>
+
+        <div class="face-video-actions">
+            <button type="button" class="face-video-action secondary" id="faceVideoStartButton" hidden>
+                <i class="fa-solid fa-circle"></i> Yozishni boshlash
+            </button>
+            <button type="button" class="face-video-action danger" id="faceVideoStopButton" disabled hidden>
+                <i class="fa-solid fa-stop"></i> To‘xtatish
+            </button>
+            <button type="button" class="face-video-action secondary" id="faceVideoRetakeButton" hidden>
+                <i class="fa-solid fa-rotate-right"></i> Qayta yozish
+            </button>
+            <button type="button" class="face-video-action primary" id="faceVideoConfirmButton" disabled>
+                <i class="fa-solid fa-check"></i> Yuborish
+            </button>
+        </div>
+
+        <p class="face-video-note">
+            Video 3 soniyagacha ovoz bilan yoziladi. Yuborishdan oldin qayta yozishingiz mumkin.
+        </p>
+    </div>
+</div>
+
+
+<!-- VIDEO QO'NG'IROQ OYNASI -->
+<div class="face-video-modal" id="videoCallModal" hidden>
+    <div class="face-video-dialog video-call-dialog" role="dialog" aria-modal="true" aria-labelledby="videoCallTitle">
+        <div class="face-video-header">
+            <div>
+                <h2 id="videoCallTitle">Video qo'ng'iroq</h2>
+                <p id="videoCallStatus">Ulanish kutilmoqda...</p>
+            </div>
+            <button type="button" class="icon-button" id="videoCallCloseButton" aria-label="Yopish">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <div class="video-call-stage">
+            <video id="videoCallRemoteVideo" autoplay playsinline></video>
+            <div class="video-call-local">
+                <video id="videoCallLocalVideo" autoplay muted playsinline></video>
+            </div>
+            <div class="video-call-placeholder" id="videoCallPlaceholder">
+                <i class="fa-solid fa-user"></i>
+                <span>Video qo'ng'iroq kutilmoqda</span>
+            </div>
+        </div>
+        <div class="video-call-actions">
+            <button type="button" class="face-video-action primary" id="videoCallAcceptButton" hidden>
+                <i class="fa-solid fa-phone"></i> Qabul qilish
+            </button>
+            <button type="button" class="face-video-action secondary" id="videoCallMicButton">
+                <i class="fa-solid fa-microphone"></i> Mikrofon
+            </button>
+            <button type="button" class="face-video-action secondary" id="videoCallCameraButton">
+                <i class="fa-solid fa-video"></i> Kamera
+            </button>
+            <button type="button" class="face-video-action danger" id="videoCallEndButton">
+                <i class="fa-solid fa-phone-slash"></i> Tugatish
+            </button>
+            <button type="button" class="face-video-action danger" id="videoCallDeclineButton" hidden>
+                <i class="fa-solid fa-phone-slash"></i> Rad etish
+            </button>
+        </div>
+    </div>
+</div>
 
 <div
     class="notification-container"
