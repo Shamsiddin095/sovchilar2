@@ -4054,3 +4054,143 @@ button:active {
     background: #f1f5f9;
     color: #64748b;
 }
+
+
+/* CHATME PASSWORD VISIBILITY */
+.password-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+
+.auth-modal .password-field input {
+    width: 100%;
+    padding-right: 48px;
+}
+
+.password-toggle {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    cursor: pointer;
+    font-size: 18px;
+}
+
+
+/* =========================================
+   CHATME — TELEGRAM AUTHENTICATION
+========================================= */
+
+.avatar-upload-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 18px;
+}
+
+.avatar-upload-label {
+    position: relative;
+    display: block;
+    width: 112px;
+    height: 112px;
+    margin: 0 !important;
+    cursor: pointer;
+}
+
+.avatar-upload-label img {
+    display: block;
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid #e9e5ff;
+    background: #f4f1ff;
+}
+
+.avatar-upload-plus {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border: 3px solid white;
+    border-radius: 50%;
+    background: #6d5dfc;
+    color: white;
+    font-size: 25px;
+    line-height: 1;
+}
+
+.avatar-upload-wrap small {
+    color: #77758a;
+    font-size: 12px;
+}
+
+.telegram-verification-info {
+    padding: 13px;
+    margin: 12px 0;
+    border-radius: 12px;
+    background: #f3f1ff;
+    color: #454257;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.telegram-verification-info p {
+    margin: 5px 0;
+}
+
+.telegram-open-link {
+    display: block;
+    margin: 10px 0;
+    padding: 11px;
+    border-radius: 9px;
+    background: #229ed9;
+    color: white;
+    text-align: center;
+    text-decoration: none;
+    font-weight: 700;
+}
+
+.forgot-password-link,
+.auth-back-button {
+    display: block;
+    width: 100%;
+    margin-top: 12px;
+    padding: 9px;
+    border: 0;
+    background: transparent;
+    color: #6d5dfc;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+}
+
+.auth-back-button {
+    margin-top: 18px;
+}
+
+#registerOtp,
+#forgotCode {
+    text-align: center;
+    letter-spacing: 7px;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+#forgotPasswordForm .auth-submit-button {
+    margin-top: 18px;
+}
+

@@ -43,105 +43,201 @@
             ChatMe'ga qo'shiling va yangi insonlar bilan tanishing.
         </p>
 
-        <!-- RO'YXATDAN O'TISH -->
+        <!-- TELEGRAM ORQALI RO'YXATDAN O'TISH -->
         <form id="registerForm" enctype="multipart/form-data">
 
-            <label>Login</label>
-            <input
-                name="username"
-                type="text"
-                minlength="3"
-                maxlength="30"
-                pattern="[A-Za-z0-9_]+"
-                required
-                placeholder="Masalan: ali_2000"
-                autocomplete="username"
-            >
+            <div id="registerInitialFields">
 
-            <label>Parol</label>
-            <input
-                name="password"
-                type="password"
-                minlength="8"
-                required
-                placeholder="Kamida 8 ta belgi"
-                autocomplete="new-password"
-            >
+                <div class="avatar-upload-wrap">
+                    <label for="registerAvatar" class="avatar-upload-label">
+                        <img
+                            id="registerAvatarPreview"
+                            src="https://placehold.co/120x120/e9e5ff/7357f5?text=+"
+                            alt="Profil rasmi"
+                        >
+                        <span class="avatar-upload-plus">+</span>
+                    </label>
+                    <input
+                        id="registerAvatar"
+                        name="avatar"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        hidden
+                    >
+                    <small>Profil rasmi (ixtiyoriy)</small>
+                </div>
 
-            <label>Ismingiz</label>
-            <input
-                name="name"
-                type="text"
-                maxlength="60"
-                required
-                autocomplete="name"
-            >
+                <label>Ismingiz</label>
+                <input
+                    name="name"
+                    type="text"
+                    maxlength="60"
+                    required
+                    autocomplete="name"
+                    placeholder="Ismingiz"
+                >
 
-            <label>Tug'ilgan sana</label>
-            <input
-                name="birthDate"
-                type="date"
-                required
-            >
+                <label>Login</label>
+                <input
+                    name="username"
+                    type="text"
+                    minlength="3"
+                    maxlength="30"
+                    pattern="[A-Za-z0-9_]+"
+                    required
+                    placeholder="Masalan: ali_2000"
+                    autocomplete="username"
+                >
 
-            <label>Jinsingiz</label>
-            <select name="gender" required>
-                <option value="">Tanlang</option>
-                <option value="male">Erkak</option>
-                <option value="female">Ayol</option>
-            </select>
+                <label>Parol</label>
+                <div class="password-field">
+                    <input
+                        id="registerPassword"
+                        name="password"
+                        type="password"
+                        minlength="8"
+                        maxlength="128"
+                        required
+                        placeholder="Kamida 8 ta belgi"
+                        autocomplete="new-password"
+                    >
+                    <button
+                        type="button"
+                        class="password-toggle"
+                        data-password-toggle="registerPassword"
+                        aria-label="Parolni ko'rsatish"
+                    >👁</button>
+                </div>
 
-            <label>Viloyat</label>
-            <select name="region" id="registerRegion" required>
-                <option value="">Viloyatni tanlang</option>
-                <option>Toshkent shahri</option>
-                <option>Toshkent viloyati</option>
-                <option>Samarqand</option>
-                <option>Buxoro</option>
-                <option>Andijon</option>
-                <option>Farg'ona</option>
-                <option>Namangan</option>
-                <option>Qashqadaryo</option>
-                <option>Surxondaryo</option>
-                <option>Xorazm</option>
-                <option>Navoiy</option>
-                <option>Jizzax</option>
-                <option>Sirdaryo</option>
-                <option>Qoraqalpog'iston</option>
-            </select>
+                <button
+                    type="button"
+                    class="auth-submit-button"
+                    id="requestTelegramCode"
+                >Kod olish</button>
 
-            <label>Shahar yoki tuman</label>
-            <select name="city" id="registerDistrict" required disabled>
-                <option value="">Avval viloyatni tanlang</option>
-            </select>
+            </div>
 
-            <label>Profil rasmi</label>
-            <input
-                name="avatar"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-            >
+            <div id="registerTelegramStep" hidden>
+                <div class="telegram-verification-info">
+                    <p>1. Telegram botni oching.</p>
+                    <a
+                        id="telegramBotLink"
+                        href="#"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="telegram-open-link"
+                    >Telegram botni ochish</a>
+                    <p>2. Botda <b>Start</b> tugmasini bosing.</p>
+                    <p>3. Telegramga kelgan 6 xonali kodni kiriting.</p>
+                </div>
 
-            <label>Qiziqishlaringiz</label>
+                <label>Tasdiqlash kodi</label>
+                <input
+                    id="registerOtp"
+                    name="code"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]{6}"
+                    minlength="6"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    placeholder="000000"
+                    required
+                >
 
-            <div class="interest-choices">
-                <label><input type="checkbox" name="interests" value="Sport"> Sport</label>
-                <label><input type="checkbox" name="interests" value="Musiqa"> Musiqa</label>
-                <label><input type="checkbox" name="interests" value="Sayohat"> Sayohat</label>
-                <label><input type="checkbox" name="interests" value="Kitob"> Kitob</label>
-                <label><input type="checkbox" name="interests" value="IT"> IT</label>
-                <label><input type="checkbox" name="interests" value="Kino"> Kino</label>
-                <label><input type="checkbox" name="interests" value="Biznes"> Biznes</label>
-                <label><input type="checkbox" name="interests" value="San'at"> San'at</label>
+                <button
+                    type="submit"
+                    class="auth-submit-button"
+                    id="authSubmitButton"
+                >Tasdiqlash va ro'yxatdan o'tish</button>
+            </div>
+
+        </form>
+
+        <!-- PAROLNI TIKLASH -->
+        <form id="forgotPasswordForm" hidden>
+
+            <div id="forgotInitialFields">
+                <label>Login</label>
+                <input
+                    id="forgotUsername"
+                    name="username"
+                    type="text"
+                    minlength="3"
+                    maxlength="30"
+                    required
+                    autocomplete="username"
+                    placeholder="ChatMe loginingiz"
+                >
+
+                <button
+                    type="button"
+                    class="auth-submit-button"
+                    id="forgotRequestCode"
+                >Telegramga kod yuborish</button>
+            </div>
+
+            <div id="forgotResetFields" hidden>
+                <label>Telegramdan kelgan kod</label>
+                <input
+                    id="forgotCode"
+                    name="code"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]{6}"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    placeholder="000000"
+                >
+
+                <label>Yangi parol</label>
+                <div class="password-field">
+                    <input
+                        id="forgotNewPassword"
+                        type="password"
+                        minlength="8"
+                        maxlength="128"
+                        autocomplete="new-password"
+                        placeholder="Kamida 8 ta belgi"
+                    >
+                    <button
+                        type="button"
+                        class="password-toggle"
+                        data-password-toggle="forgotNewPassword"
+                        aria-label="Parolni ko'rsatish"
+                    >👁</button>
+                </div>
+
+                <label>Yangi parolni takrorlang</label>
+                <div class="password-field">
+                    <input
+                        id="forgotConfirmPassword"
+                        type="password"
+                        minlength="8"
+                        maxlength="128"
+                        autocomplete="new-password"
+                        placeholder="Parolni qayta kiriting"
+                    >
+                    <button
+                        type="button"
+                        class="password-toggle"
+                        data-password-toggle="forgotConfirmPassword"
+                        aria-label="Parolni ko'rsatish"
+                    >👁</button>
+                </div>
+
+                <button
+                    type="submit"
+                    class="auth-submit-button"
+                    id="forgotResetButton"
+                >Parolni yangilash</button>
             </div>
 
             <button
-                type="submit"
-                class="auth-submit-button"
-                id="authSubmitButton"
-            >
-                Ro'yxatdan o'tish
-            </button>
+                type="button"
+                class="auth-back-button"
+                id="forgotBackButton"
+            >← Kirish oynasiga qaytish</button>
 
         </form>
 
@@ -157,12 +253,27 @@
             >
 
             <label>Parol</label>
-            <input
-                name="password"
-                type="password"
-                required
-                autocomplete="current-password"
-            >
+            <div class="password-field">
+                <input
+                    id="loginPassword"
+                    name="password"
+                    type="password"
+                    required
+                    autocomplete="current-password"
+                >
+                <button
+                    type="button"
+                    class="password-toggle"
+                    data-password-toggle="loginPassword"
+                    aria-label="Parolni ko'rsatish"
+                >👁</button>
+            </div>
+
+            <button
+                type="button"
+                class="forgot-password-link"
+                id="forgotPasswordButton"
+            >Parolni unutdingizmi?</button>
 
             <button type="submit" class="auth-submit-button">
                 Kirish

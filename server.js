@@ -21,7 +21,7 @@ import sanitizeHtml from "sanitize-html";
 import { Server } from "socket.io";
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getMessaging } from "firebase-admin/messaging";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes, randomInt, createHash, timingSafeEqual } from "node:crypto";
 import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -380,6 +380,13 @@ const userSchema = new mongoose.Schema({
         trim: true
     },
 
+    telegramChatId: {
+        type: String,
+        unique: true,
+        sparse: true,
+        select: false
+    },
+
     email: {
         type: String,
         unique: true,
@@ -405,18 +412,15 @@ const userSchema = new mongoose.Schema({
         type: Number,
         min: 18,
         max: 100,
-        required: true
     },
 
     gender: {
         type: String,
         enum: ["male", "female", "other"],
-        required: true
     },
 
     region: {
         type: String,
-        required: true,
         maxlength: 100
     },
 
@@ -645,6 +649,56 @@ const reportSchema = new mongoose.Schema({
 }, {
     timestamps: true
 });
+
+const pendingRegistrationSchema = new mongoose.Schema({
+    username: {
+        type: String,
+        required: true,
+        lowercase: true,
+        trim: true
+    },
+    name: { type: String, required: true, maxlength: 60 },
+    password: { type: String, required: true },
+    avatar: avatarSchema,
+    nonceHash: { type: String, required: true, unique: true },
+    otpHash: { type: String, default: "" },
+    otpExpiresAt: { type: Date, default: null },
+    attempts: { type: Number, default: 0 },
+    telegramChatId: { type: String, default: "" },
+    lastCodeSentAt: { type: Date, default: null },
+    expiresAt: { type: Date, required: true }
+}, { timestamps: true });
+
+pendingRegistrationSchema.index(
+    { expiresAt: 1 },
+    { expireAfterSeconds: 0 }
+);
+
+const PendingRegistration = mongoose.model(
+    "PendingRegistration",
+    pendingRegistrationSchema
+);
+
+
+const passwordResetSchema = new mongoose.Schema({
+    userId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        required: true
+    },
+    chatId: { type: String, required: true },
+    nonceHash: { type: String, required: true, unique: true },
+    otpHash: { type: String, required: true },
+    attempts: { type: Number, default: 0 },
+    expiresAt: { type: Date, required: true }
+}, { timestamps: true });
+
+passwordResetSchema.index(
+    { expiresAt: 1 },
+    { expireAfterSeconds: 0 }
+);
+
+const PasswordReset = mongoose.model("PasswordReset", passwordResetSchema);
 
 const User = mongoose.model("User", userSchema);
 const Conversation = mongoose.model("Conversation", conversationSchema);
@@ -1583,84 +1637,282 @@ app.delete(
 // 9. AUTH ROUTES
 // ======================================================
 
+
+// ======================================================
+// TELEGRAM AUTHENTICATION
+// ======================================================
+
+function hashAuthCode(code) {
+    return createHash("sha256")
+        .update(JWT_SECRET + ":" + String(code))
+        .digest("hex");
+}
+
+function safeHashEqual(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    return timingSafeEqual(Buffer.from(a), Buffer.from(b));
+}
+
+async function sendTelegramMessage(chatId, text) {
+    const token = process.env.BOT_TOKEN;
+    if (!token) throw new Error("Telegram bot sozlanmagan.");
+
+    const response = await fetch(
+        "https://api.telegram.org/bot" + token + "/sendMessage",
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                chat_id: String(chatId),
+                text
+            })
+        }
+    );
+
+    const result = await response.json().catch(() => null);
+
+    if (!response.ok || !result?.ok) {
+        throw new Error("Telegram xabarni yubora olmadi.");
+    }
+
+    return result;
+}
+
+// 1. Ro'yxatdan o'tishni boshlash.
 app.post(
-    "/api/auth/register",
+    "/api/auth/register/start",
     authLimiter,
     upload.single("avatar"),
     asyncHandler(async (req, res) => {
-        const name = cleanText(req.body.name || req.body.fullName, 60);
-        const password = String(req.body.password || "");
-        const age = Number(req.body.age);
-        const gender = cleanText(req.body.gender, 20);
-        const region = cleanText(req.body.region, 100);
-        const district = cleanText(req.body.district, 100);
+        if (!process.env.BOT_TOKEN || !process.env.BOT_USERNAME) {
+            return sendError(res, 503, "Telegram bot sozlanmagan.");
+        }
 
-        const email = normalizeEmail(req.body.email);
-        const phone = cleanText(req.body.phone, 30);
+        const name = cleanText(req.body.name, 60);
         const username = cleanText(req.body.username, 30).toLowerCase();
-      
-        if (!name || !password || !age || !gender || !region) {
-            return sendError(res, 400, "Majburiy maydonlarni to'ldiring.");
+        const password = String(req.body.password || "");
+
+        if (!name || !username || !password) {
+            return sendError(res, 400, "Ism, login va parolni kiriting.");
         }
 
-        if (password.length < 8) {
-            return sendError(res, 400, "Parol kamida 8 belgidan iborat bo'lishi kerak.");
+        if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+            return sendError(res, 400, "Login 3–30 belgi, faqat lotin harflari, raqam va _ dan iborat bo'lsin.");
         }
 
-        if (!Number.isInteger(age) || age < 18 || age > 100) {
-            return sendError(res, 400, "Yosh 18 dan 100 gacha bo'lishi kerak.");
+        if (password.length < 8 || password.length > 128) {
+            return sendError(res, 400, "Parol 8–128 belgi bo'lishi kerak.");
         }
 
-        if (!["male", "female", "other"].includes(gender)) {
-            return sendError(res, 400, "Jins qiymati noto'g'ri.");
+        if (await User.exists({ username })) {
+            return sendError(res, 409, "Bu login band. Boshqa login tanlang.");
         }
 
-        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            return sendError(res, 400, "Email manzili noto'g'ri.");
-        }
-
-        const conditions = [];
-
-        if (email) conditions.push({ email });
-        if (phone) conditions.push({ phone });
-        if (username) conditions.push({ username });
-
-        if (conditions.length) {
-            const existing = await User.findOne({ $or: conditions });
-
-            if (existing) {
-                return sendError(res, 409, "Bu email, telefon yoki username avval ro'yxatdan o'tgan.");
-            }
-        }
-
-        const hashedPassword = await bcrypt.hash(password, 12);
         const avatar = await processAvatar(req.file);
+        const hashedPassword = await bcrypt.hash(password, 12);
+        const nonce = randomBytes(32).toString("base64url");
+        const nonceHash = hashAuthCode(nonce);
 
-        const user = await User.create({
+        await PendingRegistration.deleteMany({ username });
+
+        await PendingRegistration.create({
+            username,
             name,
-            username: username || undefined,
-            email: email || undefined,
-            phone: phone || undefined,
             password: hashedPassword,
-            age,
-            gender,
-            region,
-            district,
-            bio: cleanText(req.body.bio, 1000),
-            interests: parseArray(req.body.interests),
-            languages: parseArray(req.body.languages),
-            intention: ["friendship", "communication", "serious", "other"]
-                .includes(req.body.intention)
-                ? req.body.intention
-                : "communication",
-            avatar
+            avatar,
+            nonceHash,
+            expiresAt: new Date(Date.now() + 30 * 60 * 1000)
         });
 
-io.emit("user:created", {
-    user: publicUser(user)
-});
-        const token = createToken(user._id);
-        setAuthCookie(res, token);
+        const botUsername = process.env.BOT_USERNAME.replace(/^@/, "");
+
+        return res.status(201).json({
+            success: true,
+            message: "Telegram botda Start tugmasini bosing.",
+            telegramUrl: "https://t.me/" + botUsername + "?start=" + nonce,
+            nonce
+        });
+    })
+);
+
+// 2. Telegram webhook: /start orqali chat ID bog'lash va kod yuborish.
+app.post(
+    "/api/telegram/webhook",
+    asyncHandler(async (req, res) => {
+        const expected = String(process.env.TELEGRAM_WEBHOOK_SECRET || "");
+        const received = String(req.headers["x-telegram-bot-api-secret-token"] || "");
+
+        if (!expected || !received) {
+            return res.sendStatus(401);
+        }
+
+        const expectedBuffer = Buffer.from(expected);
+        const receivedBuffer = Buffer.from(received);
+
+        if (
+            expectedBuffer.length !== receivedBuffer.length ||
+            !timingSafeEqual(expectedBuffer, receivedBuffer)
+        ) {
+            return res.sendStatus(401);
+        }
+
+        const message = req.body?.message;
+        const chatId = message?.chat?.id;
+        const text = String(message?.text || "").trim();
+        const startMatch = /^\/start(?:@\w+)?\s+([A-Za-z0-9_-]{40,})$/.exec(text);
+
+        if (!chatId || !startMatch) {
+            return res.sendStatus(200);
+        }
+
+        const nonceHash = hashAuthCode(startMatch[1]);
+        const pending = await PendingRegistration.findOne({
+            nonceHash,
+            expiresAt: { $gt: new Date() }
+        });
+
+        if (!pending) {
+            await sendTelegramMessage(
+                chatId,
+                "Bu ro'yxatdan o'tish havolasi eskirgan. ChatMe'dan yangi kod so'rang."
+            ).catch(() => {});
+            return res.sendStatus(200);
+        }
+
+        const chatIdString = String(chatId);
+
+        if (pending.telegramChatId && pending.telegramChatId !== chatIdString) {
+            return res.sendStatus(200);
+        }
+
+        if (await User.exists({ telegramChatId: chatIdString })) {
+            await sendTelegramMessage(
+                chatId,
+                "Bu Telegram akkaunti boshqa ChatMe hisobiga ulangan."
+            ).catch(() => {});
+            return res.sendStatus(200);
+        }
+
+        if (
+            pending.lastCodeSentAt &&
+            Date.now() - pending.lastCodeSentAt.getTime() < 30000
+        ) {
+            return res.sendStatus(200);
+        }
+
+        const code = String(randomInt(100000, 1000000));
+
+        pending.telegramChatId = chatIdString;
+        pending.otpHash = hashAuthCode(code);
+        pending.otpExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
+        pending.attempts = 0;
+        pending.lastCodeSentAt = new Date();
+        await pending.save();
+
+        try {
+            await sendTelegramMessage(
+                chatId,
+                "ChatMe ro'yxatdan o'tish tasdiqlash kodingiz: " +
+                code +
+                "\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang."
+            );
+        } catch (_) {
+            pending.otpHash = "";
+            pending.otpExpiresAt = null;
+            pending.lastCodeSentAt = null;
+            await pending.save();
+        }
+
+        return res.sendStatus(200);
+    })
+);
+
+// 3. Kodni tekshirish va hisob yaratish.
+app.post(
+    "/api/auth/register/complete",
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const nonce = String(req.body.nonce || "");
+        const code = String(req.body.code || "").trim();
+
+        if (!nonce || !/^\d{6}$/.test(code)) {
+            return sendError(res, 400, "Tasdiqlash kodini to'g'ri kiriting.");
+        }
+
+        const pending = await PendingRegistration.findOne({
+            nonceHash: hashAuthCode(nonce),
+            expiresAt: { $gt: new Date() }
+        });
+
+        if (!pending || !pending.telegramChatId) {
+            return sendError(res, 400, "Ro'yxatdan o'tish muddati tugagan. Qaytadan boshlang.");
+        }
+
+        if (
+            !pending.otpHash ||
+            !pending.otpExpiresAt ||
+            pending.otpExpiresAt <= new Date()
+        ) {
+            return sendError(res, 400, "Kod muddati tugagan. Telegram botdan yangi kod oling.");
+        }
+
+        if (pending.attempts >= 5) {
+            await PendingRegistration.deleteOne({ _id: pending._id });
+            return sendError(res, 429, "Urinishlar soni tugadi. Qaytadan ro'yxatdan o'ting.");
+        }
+
+        if (!safeHashEqual(pending.otpHash, hashAuthCode(code))) {
+            pending.attempts += 1;
+            await pending.save();
+            return sendError(res, 400, "Tasdiqlash kodi noto'g'ri.");
+        }
+
+        if (
+            await User.exists({
+                $or: [
+                    { username: pending.username },
+                    { telegramChatId: pending.telegramChatId }
+                ]
+            })
+        ) {
+            await PendingRegistration.deleteOne({ _id: pending._id });
+            return sendError(res, 409, "Login yoki Telegram akkaunt avval ishlatilgan.");
+        }
+
+        let user;
+
+        try {
+            user = await User.create({
+                name: pending.name,
+                username: pending.username,
+                password: pending.password,
+                telegramChatId: pending.telegramChatId,
+                avatar: pending.avatar
+            });
+        } catch (error) {
+            if (error?.code === 11000) {
+                await PendingRegistration.deleteOne({ _id: pending._id });
+                return sendError(
+                    res,
+                    409,
+                    "Login yoki Telegram akkaunt avval ishlatilgan."
+                );
+            }
+
+            throw error;
+        }
+
+        await PendingRegistration.deleteOne({ _id: pending._id });
+
+        io.emit("user:created", { user: publicUser(user) });
+
+        setAuthCookie(res, createToken(user._id));
+
+        await sendTelegramMessage(
+            pending.telegramChatId,
+            "ChatMe hisobingiz yaratildi!\nLogin: " + pending.username +
+            "\nParolingizni xavfsiz saqlang. Uni hech kimga yubormang."
+        ).catch(() => {});
 
         return res.status(201).json({
             success: true,
@@ -1669,6 +1921,153 @@ io.emit("user:created", {
         });
     })
 );
+
+// 4. Parolni tiklash kodini Telegramga yuborish.
+app.post(
+    "/api/auth/password/forgot",
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const username = cleanText(req.body.username, 30).toLowerCase();
+
+        if (!username) {
+            return sendError(res, 400, "Loginingizni kiriting.");
+        }
+
+        const user = await User.findOne({
+            username,
+            isActive: true
+        }).select("+telegramChatId");
+
+        const resetToken = randomBytes(32).toString("base64url");
+        const code = String(randomInt(100000, 1000000));
+
+        // Login mavjudligini oshkor qilmaslik uchun barcha holatlarda
+        // bir xil javob va tiklash tokeni qaytariladi.
+        if (!user || !user.telegramChatId) {
+            await PasswordReset.create({
+                userId: new mongoose.Types.ObjectId(),
+                chatId: "unavailable",
+                nonceHash: hashAuthCode(resetToken),
+                otpHash: hashAuthCode(code),
+                expiresAt: new Date(Date.now() + 5 * 60 * 1000)
+            });
+        } else {
+            await PasswordReset.deleteMany({ userId: user._id });
+
+            const reset = await PasswordReset.create({
+                userId: user._id,
+                chatId: user.telegramChatId,
+                nonceHash: hashAuthCode(resetToken),
+                otpHash: hashAuthCode(code),
+                expiresAt: new Date(Date.now() + 5 * 60 * 1000)
+            });
+
+            try {
+                await sendTelegramMessage(
+                    user.telegramChatId,
+                    "ChatMe parolni tiklash kodingiz: " + code +
+                    "\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang."
+                );
+            } catch (_) {
+                await PasswordReset.deleteOne({ _id: reset._id });
+
+                await PasswordReset.create({
+                    userId: new mongoose.Types.ObjectId(),
+                    chatId: "unavailable",
+                    nonceHash: hashAuthCode(resetToken),
+                    otpHash: hashAuthCode(code),
+                    expiresAt: new Date(Date.now() + 5 * 60 * 1000)
+                });
+            }
+        }
+
+        return res.json({
+            success: true,
+            resetToken,
+            message: "Agar bu login Telegramga ulangan bo'lsa, tasdiqlash kodi yuborildi."
+        });
+    })
+);
+
+// 5. Tasdiqlash kodidan so'ng yangi parolni saqlash.
+app.post(
+    "/api/auth/password/reset",
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const resetToken = String(req.body.resetToken || "");
+        const code = String(req.body.code || "").trim();
+        const password = String(req.body.password || "");
+
+        if (!resetToken || !/^\d{6}$/.test(code)) {
+            return sendError(res, 400, "Tasdiqlash ma'lumotlari noto'g'ri.");
+        }
+
+        if (password.length < 8 || password.length > 128) {
+            return sendError(res, 400, "Yangi parol 8–128 belgi bo'lishi kerak.");
+        }
+
+        const reset = await PasswordReset.findOne({
+            nonceHash: hashAuthCode(resetToken),
+            expiresAt: { $gt: new Date() }
+        });
+
+        if (!reset) {
+            return sendError(res, 400, "Tiklash muddati tugagan. Yangi kod so'rang.");
+        }
+
+        if (reset.attempts >= 5) {
+            await PasswordReset.deleteOne({ _id: reset._id });
+            return sendError(res, 429, "Urinishlar soni tugadi. Yangi kod so'rang.");
+        }
+
+        if (!safeHashEqual(reset.otpHash, hashAuthCode(code))) {
+            reset.attempts += 1;
+            await reset.save();
+            return sendError(res, 400, "Tasdiqlash kodi noto'g'ri.");
+        }
+
+        const hashedPassword = await bcrypt.hash(password, 12);
+
+        const updateResult = await User.updateOne(
+            { _id: reset.userId, isActive: true },
+            { $set: { password: hashedPassword } }
+        );
+
+        if (updateResult.matchedCount !== 1) {
+            await PasswordReset.deleteOne({ _id: reset._id });
+            return sendError(
+                res,
+                400,
+                "Tiklash muddati tugagan yoki hisob faol emas. Yangi kod so'rang."
+            );
+        }
+
+        // Shu hisob uchun qolgan tiklash kodlarini ham bekor qilamiz.
+        await PasswordReset.deleteMany({ userId: reset.userId });
+
+        await sendTelegramMessage(
+            reset.chatId,
+            "ChatMe parolingiz muvaffaqiyatli yangilandi."
+        ).catch(() => {});
+
+        return res.json({
+            success: true,
+            message: "Parolingiz muvaffaqiyatli yangilandi."
+        });
+    })
+);
+
+// Eski Telegramsiz ro'yxatdan o'tish yo'lini yopamiz.
+app.post(
+    "/api/auth/register",
+    authLimiter,
+    (req, res) => sendError(
+        res,
+        410,
+        "Yangi ro'yxatdan o'tish uchun Telegram orqali tasdiqlashdan foydalaning."
+    )
+);
+
 
 app.post(
     "/api/auth/login",

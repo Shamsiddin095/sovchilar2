@@ -1302,6 +1302,10 @@
     defaultAvatar: "https://placehold.co/100x100/e9e5ff/7357f5?text=User",
     endpoints: {
       register: "/api/auth/register",
+      registerStart: "/api/auth/register/start",
+      registerComplete: "/api/auth/register/complete",
+      passwordForgot: "/api/auth/password/forgot",
+      passwordReset: "/api/auth/password/reset",
       login: "/api/auth/login",
       me: "/api/auth/me",
       logout: "/api/auth/logout"
@@ -2003,8 +2007,19 @@
       "authModalDescription",
       "registerForm",
       "loginForm",
-      "registerRegion",
-      "registerDistrict",
+      "registerInitialFields",
+      "registerTelegramStep",
+      "registerAvatar",
+      "registerAvatarPreview",
+      "registerOtp",
+      "telegramBotLink",
+      "forgotPasswordForm",
+      "forgotUsername",
+      "forgotInitialFields",
+      "forgotResetFields",
+      "forgotCode",
+      "forgotNewPassword",
+      "forgotConfirmPassword",
       "authSubmitButton",
       "authSwitchText",
       "switchAuthMode",
@@ -2175,6 +2190,9 @@
     ids.forEach((id) => {
       DOM[id] = document.getElementById(id);
     });
+    if (DOM.registerOtp) {
+      DOM.registerOtp.required = false;
+    }
   }
   function escapeHTML(value = "") {
     return String(value).replace(/[&<>"']/g, (character) => {
@@ -2199,18 +2217,6 @@
   }
   function getSelectedUser() {
     return getUser(state.selectedUserId);
-  }
-  function calculateAge(birthDate) {
-    if (!birthDate) return null;
-    const birth = new Date(birthDate);
-    if (Number.isNaN(birth.getTime())) return null;
-    const today = /* @__PURE__ */ new Date();
-    let age = today.getFullYear() - birth.getFullYear();
-    const monthDifference = today.getMonth() - birth.getMonth();
-    if (monthDifference < 0 || monthDifference === 0 && today.getDate() < birth.getDate()) {
-      age--;
-    }
-    return age;
   }
   function formatTime(date) {
     return new Intl.DateTimeFormat("uz-UZ", {
@@ -2425,13 +2431,20 @@
   }
   function setAuthMode(mode) {
     const isRegister = mode === "register";
-    DOM.registerForm.hidden = !isRegister;
-    DOM.loginForm.hidden = isRegister;
+    const registerForm = document.getElementById("registerForm");
+    const loginForm = document.getElementById("loginForm");
+    const forgotForm = document.getElementById("forgotPasswordForm");
+    const switchArea = document.querySelector(".auth-switch");
+    registerForm.hidden = !isRegister;
+    loginForm.hidden = isRegister;
+    forgotForm.hidden = true;
+    if (switchArea) switchArea.hidden = false;
     DOM.authModalTitle.textContent = isRegister ? "Ro'yxatdan o'tish" : "Hisobga kirish";
-    DOM.authModalDescription.textContent = isRegister ? "Muloq'ga qo'shiling va yangi insonlar bilan tanishing." : "Muloq hisobingizga kirish uchun ma'lumotlaringizni kiriting.";
-    DOM.authSubmitButton.textContent = isRegister ? "Ro'yxatdan o'tish" : "Kirish";
+    DOM.authModalDescription.textContent = isRegister ? "ChatMe hisobini yaratish uchun ma'lumotlarni kiriting." : "ChatMe hisobingizga kirish uchun login va parolni kiriting.";
     DOM.authSwitchText.textContent = isRegister ? "Hisobingiz bormi?" : "Hisobingiz yo'qmi?";
     DOM.switchAuthMode.textContent = isRegister ? "Kirish" : "Ro'yxatdan o'tish";
+    const forgotButton = document.getElementById("forgotPasswordButton");
+    if (forgotButton) forgotButton.hidden = isRegister;
   }
   function updateAuthInterface() {
     const loggedIn = Boolean(state.isAuthenticated && state.currentUser);
@@ -2449,119 +2462,221 @@
       DOM.myAvatar.alt = "Mening profilim";
     }
   }
-  async function handleRegister(event) {
-    event.preventDefault();
+  var pendingRegistrationNonce = "";
+  async function startTelegramRegistration() {
     const form = DOM.registerForm;
     const formData = new FormData(form);
-    const username = String(formData.get("username") || "").trim();
-    const password = String(formData.get("password") || "");
     const name = String(formData.get("name") || "").trim();
-    const birthDate = String(formData.get("birthDate") || "");
-    const gender = String(formData.get("gender") || "");
-    const region = String(formData.get("region") || "");
-    const district = String(formData.get("city") || "").trim();
-    const age = calculateAge(birthDate);
-    if (username.length < 3) {
+    const username = String(formData.get("username") || "").trim().toLowerCase();
+    const password = String(formData.get("password") || "");
+    if (!name) {
+      showNotification("Ismingizni kiriting.", "error");
+      return;
+    }
+    if (!/^[a-z0-9_]{3,30}$/.test(username)) {
       showNotification(
-        "Login kamida 3 ta belgidan iborat bo'lishi kerak.",
+        "Login 3\u201330 belgi bo'lsin. Faqat ingliz harflari, raqam va _ ishlating.",
         "error"
       );
       return;
     }
-    if (!/^[A-Za-z0-9_]+$/.test(username)) {
-      showNotification(
-        "Login faqat ingliz harflari, raqam va _ belgisidan iborat bo'lsin.",
-        "error"
-      );
+    if (password.length < 8 || password.length > 128) {
+      showNotification("Parol 8\u2013128 belgi bo'lishi kerak.", "error");
       return;
     }
-    if (password.length < 8) {
-      showNotification(
-        "Parol kamida 8 ta belgidan iborat bo'lishi kerak.",
-        "error"
-      );
-      return;
-    }
-    if (!age || age < 18 || age > 100) {
-      showNotification(
-        "Tug'ilgan sanani tekshiring. Foydalanuvchi 18\u2013100 yosh oralig'ida bo'lishi kerak.",
-        "error"
-      );
-      return;
-    }
-    if (!name || !gender || !region || !district) {
-      showNotification(
-        "Barcha majburiy maydonlarni to'ldiring.",
-        "error"
-      );
-      return;
-    }
-    const submitButton = DOM.authSubmitButton;
-    setButtonLoading(
-      submitButton,
-      true,
-      "Ro'yxatdan o'tmoqda..."
-    );
+    const button = document.getElementById("requestTelegramCode");
+    setButtonLoading(button, true, "Tayyorlanmoqda...");
     try {
-      const interests = formData.getAll("interests");
-      const languages = formData.getAll("languages");
+      formData.set("name", name);
       formData.set("username", username);
       formData.set("password", password);
-      formData.set("name", name);
-      formData.set("age", String(age));
-      formData.set("gender", gender);
-      formData.set("region", region);
-      formData.set("district", district);
-      formData.delete("birthDate");
-      formData.delete("city");
-      formData.delete("interests");
-      interests.forEach((interest) => {
-        formData.append("interests", interest);
-      });
-      formData.delete("languages");
-      languages.forEach((language) => {
-        formData.append("languages", language);
-      });
       const result = await apiRequest(
-        APP_CONFIG.endpoints.register,
+        APP_CONFIG.endpoints.registerStart,
         {
           method: "POST",
           body: formData
         }
       );
-      if (result.user || result.data?.user || result.id || result._id) {
-        state.currentUser = normalizeUserResponse(result);
+      if (!result.telegramUrl || !result.nonce) {
+        throw new Error("Telegram havolasi yaratilmadi. Qayta urinib ko'ring.");
+      }
+      pendingRegistrationNonce = result.nonce;
+      document.getElementById("telegramBotLink").href = result.telegramUrl;
+      document.getElementById("registerInitialFields").querySelectorAll("[required]").forEach((input) => input.required = false);
+      document.getElementById("registerInitialFields").hidden = true;
+      document.getElementById("registerTelegramStep").hidden = false;
+      const otpInput = document.getElementById("registerOtp");
+      otpInput.required = true;
+      otpInput.focus();
+      showNotification(
+        "Endi Telegram botni ochib Start tugmasini bosing."
+      );
+    } catch (error) {
+      console.error("Registration start error:", error);
+      showNotification(
+        error.message || "Telegram tasdiqlashini boshlashda xatolik.",
+        "error"
+      );
+    } finally {
+      setButtonLoading(button, false);
+    }
+  }
+  async function handleRegister(event) {
+    event.preventDefault();
+    const code = String(
+      document.getElementById("registerOtp").value || ""
+    ).trim();
+    if (!pendingRegistrationNonce) {
+      showNotification("Avval Telegram orqali kod oling.", "error");
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      showNotification("6 xonali tasdiqlash kodini kiriting.", "error");
+      return;
+    }
+    const submitButton = document.getElementById("authSubmitButton");
+    setButtonLoading(submitButton, true, "Tekshirilmoqda...");
+    try {
+      const result = await apiRequest(
+        APP_CONFIG.endpoints.registerComplete,
+        {
+          method: "POST",
+          body: {
+            nonce: pendingRegistrationNonce,
+            code
+          }
+        }
+      );
+      pendingRegistrationNonce = "";
+      if (result.user) {
+        state.currentUser = normalizeUserResponse(result.user);
         state.isAuthenticated = true;
       } else {
-        await apiRequest(
-          APP_CONFIG.endpoints.login,
-          {
-            method: "POST",
-            body: {
-              username,
-              password
-            }
-          }
-        );
         await restoreSession();
+      }
+      if (!state.isAuthenticated) {
+        throw new Error("Hisob yaratildi, ammo sessiyani tiklab bo'lmadi. Qayta kiring.");
       }
       updateAuthInterface();
       closeAuthModal();
-      form.reset();
-      showNotification(
-        "Ro'yxatdan muvaffaqiyatli o'tdingiz!"
-      );
+      DOM.registerForm.reset();
+      document.getElementById("registerInitialFields").hidden = false;
+      document.getElementById("registerInitialFields").querySelectorAll("input").forEach((input) => {
+        if (input.type !== "file") input.required = true;
+      });
+      document.getElementById("registerTelegramStep").hidden = true;
+      document.getElementById("registerOtp").required = false;
+      document.getElementById("registerAvatarPreview").src = "https://placehold.co/120x120/e9e5ff/7357f5?text=+";
+      showNotification("ChatMe hisobingiz muvaffaqiyatli yaratildi!");
       initializeSocketConnection();
       initializePushNotifications();
       await loadUsersFromServer();
     } catch (error) {
-      console.error("Register error:", error);
+      console.error("Registration complete error:", error);
       showNotification(
-        error.message || "Ro'yxatdan o'tishda xatolik yuz berdi.",
+        error.message || "Tasdiqlashda xatolik yuz berdi.",
         "error"
       );
     } finally {
       setButtonLoading(submitButton, false);
+    }
+  }
+  var passwordResetToken = "";
+  async function requestPasswordResetCode() {
+    const usernameInput = document.getElementById("forgotUsername");
+    const username = String(usernameInput.value || "").trim().toLowerCase();
+    if (!username) {
+      showNotification("Loginingizni kiriting.", "error");
+      usernameInput.focus();
+      return;
+    }
+    const button = document.getElementById("forgotRequestCode");
+    setButtonLoading(button, true, "Yuborilmoqda...");
+    try {
+      const result = await apiRequest(
+        APP_CONFIG.endpoints.passwordForgot,
+        {
+          method: "POST",
+          body: { username }
+        }
+      );
+      if (!result.resetToken) {
+        throw new Error("Tiklash tokeni olinmadi.");
+      }
+      passwordResetToken = result.resetToken;
+      document.getElementById("forgotResetFields").hidden = false;
+      document.getElementById("forgotCode").required = true;
+      document.getElementById("forgotNewPassword").required = true;
+      document.getElementById("forgotConfirmPassword").required = true;
+      document.getElementById("forgotCode").focus();
+      showNotification(
+        result.message || "Telegramga tasdiqlash kodi yuborildi."
+      );
+    } catch (error) {
+      console.error("Password reset request error:", error);
+      showNotification(
+        error.message || "Kod yuborilmadi. Login va Telegram bog'langanini tekshiring.",
+        "error"
+      );
+    } finally {
+      setButtonLoading(button, false);
+    }
+  }
+  async function handlePasswordReset(event) {
+    event.preventDefault();
+    if (!passwordResetToken) {
+      showNotification("Avval Telegramdan tiklash kodini oling.", "error");
+      return;
+    }
+    const code = document.getElementById("forgotCode").value.trim();
+    const password = document.getElementById("forgotNewPassword").value;
+    const confirmPassword = document.getElementById("forgotConfirmPassword").value;
+    if (!/^\d{6}$/.test(code)) {
+      showNotification("6 xonali kodni kiriting.", "error");
+      return;
+    }
+    if (password.length < 8 || password.length > 128) {
+      showNotification("Yangi parol 8\u2013128 belgi bo'lishi kerak.", "error");
+      return;
+    }
+    if (password !== confirmPassword) {
+      showNotification("Parollar bir xil emas.", "error");
+      return;
+    }
+    const button = document.getElementById("forgotResetButton");
+    setButtonLoading(button, true, "Yangilanmoqda...");
+    try {
+      const result = await apiRequest(
+        APP_CONFIG.endpoints.passwordReset,
+        {
+          method: "POST",
+          body: {
+            resetToken: passwordResetToken,
+            code,
+            password
+          }
+        }
+      );
+      passwordResetToken = "";
+      const loginForm = DOM.loginForm;
+      loginForm.querySelector('[name="username"]').value = document.getElementById("forgotUsername").value.trim();
+      document.getElementById("forgotPasswordForm").reset();
+      document.getElementById("forgotResetFields").hidden = true;
+      document.getElementById("forgotCode").required = false;
+      document.getElementById("forgotNewPassword").required = false;
+      document.getElementById("forgotConfirmPassword").required = false;
+      setAuthMode("login");
+      showNotification(
+        result.message || "Parolingiz yangilandi. Endi yangi parol bilan kiring."
+      );
+    } catch (error) {
+      console.error("Password reset error:", error);
+      showNotification(
+        error.message || "Parolni yangilashda xatolik.",
+        "error"
+      );
+    } finally {
+      setButtonLoading(button, false);
     }
   }
   async function handleLogin(event) {
@@ -3725,12 +3840,6 @@
       { placeholder: "Barcha tumanlar" }
     );
   }
-  function updateRegistrationDistrictOptions() {
-    populateDistrictSelect(
-      DOM.registerDistrict,
-      DOM.registerRegion.value
-    );
-  }
   function updateEditDistrictOptions() {
     populateDistrictSelect(
       DOM.editProfileDistrict,
@@ -3972,7 +4081,57 @@
       setAuthMode(isRegister ? "login" : "register");
     });
     DOM.registerForm?.addEventListener("submit", handleRegister);
+    document.getElementById("requestTelegramCode")?.addEventListener("click", startTelegramRegistration);
+    document.getElementById("forgotPasswordForm")?.addEventListener("submit", handlePasswordReset);
+    document.getElementById("forgotRequestCode")?.addEventListener("click", requestPasswordResetCode);
+    document.getElementById("forgotPasswordButton")?.addEventListener("click", () => {
+      DOM.registerForm.hidden = true;
+      DOM.loginForm.hidden = true;
+      document.getElementById("forgotPasswordForm").hidden = false;
+      document.querySelector(".auth-switch").hidden = true;
+      DOM.authModalTitle.textContent = "Parolni tiklash";
+      DOM.authModalDescription.textContent = "Telegram akkauntingizga yuborilgan kod orqali yangi parol o'rnating.";
+    });
+    document.getElementById("forgotBackButton")?.addEventListener("click", () => {
+      passwordResetToken = "";
+      document.getElementById("forgotPasswordForm").reset();
+      document.getElementById("forgotResetFields").hidden = true;
+      document.getElementById("forgotCode").required = false;
+      document.getElementById("forgotNewPassword").required = false;
+      document.getElementById("forgotConfirmPassword").required = false;
+      setAuthMode("login");
+    });
+    document.getElementById("registerAvatar")?.addEventListener("change", (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (!file.type.startsWith("image/")) {
+        showNotification("Faqat rasm faylini tanlang.", "error");
+        event.target.value = "";
+        return;
+      }
+      if (file.size > 4 * 1024 * 1024) {
+        showNotification("Rasm hajmi 4 MB dan oshmasin.", "error");
+        event.target.value = "";
+        return;
+      }
+      document.getElementById("registerAvatarPreview").src = URL.createObjectURL(file);
+    });
     DOM.loginForm?.addEventListener("submit", handleLogin);
+    [DOM.registerForm, DOM.loginForm, document.getElementById("forgotPasswordForm")].forEach((form) => {
+      form?.addEventListener("click", (event) => {
+        const toggle = event.target.closest("[data-password-toggle]");
+        if (!toggle) return;
+        const input = document.getElementById(toggle.dataset.passwordToggle);
+        if (!input) return;
+        const visible = input.type === "password";
+        input.type = visible ? "text" : "password";
+        toggle.textContent = visible ? "\u{1F648}" : "\u{1F441}";
+        toggle.setAttribute(
+          "aria-label",
+          visible ? "Parolni yashirish" : "Parolni ko'rsatish"
+        );
+      });
+    });
     DOM.logoutButton?.addEventListener("click", handleLogout);
   }
   var faceVideoStream = null;
@@ -4496,7 +4655,6 @@
       window.setTimeout(resetFilters, 0);
     });
     DOM.filterRegion?.addEventListener("change", updateDistrictOptions);
-    DOM.registerRegion?.addEventListener("change", updateRegistrationDistrictOptions);
     DOM.editProfileRegion?.addEventListener("change", updateEditDistrictOptions);
     DOM.attachImageButton?.addEventListener("click", () => {
       if (!state.selectedUserId) {
