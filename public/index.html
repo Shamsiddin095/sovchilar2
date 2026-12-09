@@ -14,6 +14,7 @@
     >
 
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="./live-rooms/live-rooms.css">
 <link
         rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
@@ -403,6 +404,13 @@
 </div>
 
 
+
+<button type="button" class="lr-sidebar-nav" id="liveRoomsNav">
+    <i class="fa-solid fa-tower-broadcast"></i>
+    <span>Live Rooms</span>
+    <span class="lr-nav-badge">LIVE</span>
+</button>
+
 <!-- BARCHA FOYDALANUVCHILAR VA SUHBATLAR -->
 <section
     class="sidebar-content active"
@@ -565,7 +573,12 @@
          MARKAZIY CHAT PANELI
     ======================================= -->
 
+
     <main class="chat-main" id="chatMain">
+
+        <section class="live-rooms-view" id="liveRoomsView" hidden>
+            <div id="liveRoomsMount"></div>
+        </section>
 
         <!-- CHAT HEADER -->
         <header class="chat-header" id="chatHeader" hidden>
@@ -1520,6 +1533,8 @@
 ======================================= -->
 <script src="https://chatme-bice.vercel.app/socket.io/socket.io.js"></script>
 <script src="./main.bundle.js"></script>
+<script src="./live-rooms/livekit.bundle.js"></script>
+<script src="./live-rooms/live-rooms.js"></script>
 
 </body>
 </html>

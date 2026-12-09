@@ -25,6 +25,10 @@ import { randomUUID, randomBytes, randomInt, createHash, timingSafeEqual } from 
 import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
+import { createLiveRoomsService } from "./modules/live-rooms/live-rooms.service.js";
+import { createLiveRoomsRouter } from "./modules/live-rooms/live-rooms.routes.js";
+import { attachLiveRoomSockets } from "./modules/live-rooms/live-rooms.socket.js";
+
 // ES Module uchun __dirname muqobili
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -983,6 +987,21 @@ const requireAuth = asyncHandler(async (req, res, next) => {
 });
 
 // ======================================================
+// LIVE ROOMS — SERVICE VA API
+// ======================================================
+
+const liveRoomsService = createLiveRoomsService({ Block });
+
+app.use(
+    "/api/live-rooms",
+    createLiveRoomsRouter({
+        service: liveRoomsService,
+        requireAuth,
+        io
+    })
+);
+
+// ======================================================
 // 7. SOCKET.IO AUTHENTICATION
 // ======================================================
 
@@ -1031,6 +1050,10 @@ io.use(async (socket, next) => {
         next(new Error("INVALID_TOKEN"));
     }
 });
+
+// Live Rooms Socket.IO hodisalari — mavjud chat handlerlaridan alohida.
+attachLiveRoomSockets(io);
+
 const onlineSockets = new Map();
 let isShuttingDown = false;
 function disconnectUserSockets(userId) {

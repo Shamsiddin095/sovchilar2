@@ -5,6 +5,7 @@ import { PushNotifications } from "@capacitor/push-notifications";
 "use strict";
 
 let muloqSocket = null;
+window.getMuloqSocket = () => muloqSocket;
 
 // LIVE VIDEO CALL — WebRTC holati
 let videoCallPeerConnection = null;
@@ -168,6 +169,9 @@ function initializeSocketConnection() {
     reconnectionDelay: 1000,
     reconnectionDelayMax: 5000
 });
+
+    // Live Rooms moduliga Socket.IO yaratilganini bildirish.
+    window.dispatchEvent(new Event("muloq-socket-ready"));
 
     // Socket muvaffaqiyatli ulanganda
     muloqSocket.on("connect", async () => {

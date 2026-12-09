@@ -1,0 +1,80 @@
+<div class="lr-page">
+    <header class="lr-header">
+        <div class="lr-brand">
+            <div class="lr-brand-icon"><i class="fa-solid fa-tower-broadcast"></i></div>
+            <div>
+                <h1>Live Rooms</h1>
+                <p>Jonli suhbatlar va yangi tanishuvlar</p>
+            </div>
+        </div>
+        <button class="lr-icon-btn" data-action="close" aria-label="Yopish">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+    </header>
+
+    <section class="lr-hero">
+        <div>
+            <span class="lr-eyebrow">CHATME LIVE</span>
+            <h2>Ovozingizni eshittiring.<br>Yangi insonlar bilan tanishing.</h2>
+            <p>O'z xonangizni yarating yoki mavjud suhbatga qo'shiling.</p>
+            <button class="lr-primary-btn" data-action="show-create">
+                <i class="fa-solid fa-plus"></i> Xona yaratish
+            </button>
+        </div>
+        <div class="lr-hero-art"><i class="fa-solid fa-video"></i></div>
+    </section>
+
+    <section class="lr-create-panel" id="lrCreatePanel" hidden>
+        <div class="lr-section-title">
+            <div><h2>Yangi xona</h2><p>Xona sozlamalarini belgilang</p></div>
+            <button class="lr-icon-btn" data-action="hide-create"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <form id="lrCreateForm" class="lr-form">
+            <label>Xona nomi
+                <input name="title" minlength="3" maxlength="80" required placeholder="Masalan: Do'stlar davrasi">
+            </label>
+            <label>Tavsif
+                <textarea name="description" maxlength="500" rows="3" placeholder="Xonangiz haqida qisqacha..."></textarea>
+            </label>
+            <div class="lr-form-grid">
+                <label>Video qatnashchilar soni
+                    <select name="maxVideoParticipants" required>
+                        <option value="2">2 kishi</option>
+                        <option value="3">3 kishi</option>
+                        <option value="4">4 kishi</option>
+                        <option value="5">5 kishi</option>
+                        <option value="6" selected>6 kishi</option>
+                    </select>
+                </label>
+                <label>Maksimal tomoshabin
+                    <input name="maxViewers" type="number" min="0" max="1000" value="100">
+                </label>
+            </div>
+            <label class="lr-check">
+                <input name="isPrivate" type="checkbox">
+                <span>Qulflangan xona — ko‘rish va kirish admin ruxsati bilan</span>
+            </label>
+            <div class="lr-form-actions">
+                <button type="button" class="lr-secondary-btn" data-action="hide-create">Bekor qilish</button>
+                <button type="submit" class="lr-primary-btn" id="lrCreateSubmit">Xona yaratish</button>
+            </div>
+        </form>
+    </section>
+
+    <section id="lrListSection">
+        <div class="lr-section-title">
+            <div><h2>Faol xonalar</h2><p>Hozir suhbatlashayotgan insonlar</p></div>
+            <button class="lr-secondary-btn" data-action="refresh"><i class="fa-solid fa-rotate"></i> Yangilash</button>
+        </div>
+        <div id="lrRoomsList" class="lr-room-grid">
+            <div class="lr-loading"><i class="fa-solid fa-spinner fa-spin"></i> Xonalar yuklanmoqda...</div>
+        </div>
+    </section>
+
+    <section id="lrDetailSection" hidden>
+        <button class="lr-back-btn" data-action="back"><i class="fa-solid fa-arrow-left"></i> Xonalar ro'yxati</button>
+        <div id="lrRoomDetail"></div>
+    </section>
+
+    <div class="lr-toast" id="lrToast" role="status" aria-live="polite"></div>
+</div>
