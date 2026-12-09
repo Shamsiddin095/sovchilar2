@@ -1355,6 +1355,8 @@ isDeletingMessages: false,
     reportedUsers: [],
 
     selectedUserId: null,
+    pendingChatUserId: null,
+    requireProfileCompletion: false,
     activeTab: "people",
 
     filters: {
@@ -1363,6 +1365,7 @@ isDeletingMessages: false,
         ageMax: "",
         region: "",
         district: "",
+        maritalStatus: "",
         intention: "",
         language: ""
     },
@@ -1650,6 +1653,7 @@ function cacheDOM() {
         "filterAgeMax",
         "filterRegion",
         "filterDistrict",
+        "filterMaritalStatus",
         "filterIntention",
         "filterLanguage",
         "resetFilters",
@@ -1744,6 +1748,9 @@ function cacheDOM() {
         "editProfileGender",
         "editProfileRegion",
         "editProfileDistrict",
+        "editProfileMaritalStatus",
+        "editProfileChildrenCountGroup",
+        "editProfileChildrenCount",
         "editProfileBio",
         "editProfileInterests",
         "editProfileLanguages",
@@ -2031,12 +2038,19 @@ function normalizeUserResponse(result) {
         id: String(user.id || user._id || ""),
         name: user.name || user.fullName || user.username || "Foydalanuvchi",
         username: user.username || "",
-        age: Number(user.age) || 18,
+        age: user.age !== undefined && user.age !== null && user.age !== ""
+            ? Number(user.age)
+            : "",
         gender: user.gender || "",
         region: user.region || "",
         district: user.district || user.city || "",
         city: user.district || user.city || "",
+        maritalStatus: user.maritalStatus || "",
+        childrenCount: user.childrenCount || "",
         avatar,
+        hasAvatar: typeof user.hasAvatar === "boolean"
+            ? user.hasAvatar
+            : Boolean(user.avatarUrl || user.avatar || user.profileImage),
         online: Boolean(user.online || user.isOnline),
         bio: user.bio || "",
         interests: Array.isArray(user.interests)
@@ -2957,6 +2971,10 @@ function getFilteredUsers() {
             return false;
         }
 
+        if (filters.maritalStatus && user.maritalStatus !== filters.maritalStatus) {
+            return false;
+        }
+
         if (!matchesIntention(user.intention, filters.intention)) {
             return false;
         }
@@ -3639,6 +3657,27 @@ async function refreshFaceChatPanel(userId) {
 }
 
 
+function isProfileComplete(user) {
+    const age = Number(user?.age);
+
+    return Boolean(
+        user &&
+        Number.isInteger(age) &&
+        age >= 18 &&
+        age <= 100 &&
+        ["male", "female", "other"].includes(user.gender) &&
+        String(user.region || "").trim() &&
+        String(user.district || "").trim() &&
+        ["single", "divorced"].includes(user.maritalStatus) &&
+        (
+            user.maritalStatus !== "divorced" ||
+            ["none", "1", "2", "3", "4", "5+"].includes(user.childrenCount)
+        ) &&
+        Boolean(user.hasAvatar)
+    );
+}
+
+
 function openChat(userId) {
     const user = getUser(userId);
 
@@ -3648,6 +3687,15 @@ function openChat(userId) {
         showNotification("Bu foydalanuvchi bloklangan.", "error");
         return;
     }
+
+    if (state.isAuthenticated && !isProfileComplete(state.currentUser)) {
+        state.pendingChatUserId = userId;
+        state.requireProfileCompletion = true;
+        openMyProfileEditor();
+        showNotification("Chatni boshlashdan oldin profilingizni to'ldiring.", "error");
+        return;
+    }
+
     state.selectedMessageIds = [];
     state.selectedUserId = userId;
 
@@ -4423,6 +4471,7 @@ function applyFilters(event) {
         ageMax: DOM.filterAgeMax.value,
         region: DOM.filterRegion.value,
         district: DOM.filterDistrict.value,
+        maritalStatus: DOM.filterMaritalStatus.value,
         intention: DOM.filterIntention.value,
         language: DOM.filterLanguage.value
     };
@@ -4470,6 +4519,7 @@ function resetFilters() {
         ageMax: "",
         region: "",
         district: "",
+        maritalStatus: "",
         intention: "",
         language: ""
     };
@@ -5672,6 +5722,7 @@ function bindEvents() {
 
     DOM.filterRegion?.addEventListener("change", updateDistrictOptions);
     DOM.editProfileRegion?.addEventListener("change", updateEditDistrictOptions);
+    DOM.editProfileMaritalStatus?.addEventListener("change", updateChildrenCountVisibility);
 
     // Image upload
     DOM.attachImageButton?.addEventListener("click", () => {
@@ -5912,6 +5963,18 @@ DOM.openProfilePanelButton?.addEventListener("click", () => {
 }
 
 
+function updateChildrenCountVisibility() {
+    const isDivorced = DOM.editProfileMaritalStatus.value === "divorced";
+
+    DOM.editProfileChildrenCountGroup.hidden = !isDivorced;
+    DOM.editProfileChildrenCount.required = isDivorced;
+
+    if (!isDivorced) {
+        DOM.editProfileChildrenCount.value = "";
+    }
+}
+
+
 async function openMyProfileEditor() {
     try {
         const result = await apiRequest("/api/profile");
@@ -5927,7 +5990,7 @@ updateAuthInterface();
 
         // Formani joriy ma'lumotlar bilan to'ldirish
         DOM.editProfileName.value = user.name || "";
-        DOM.editProfileAge.value = user.age || 18;
+        DOM.editProfileAge.value = user.age || "";
         DOM.editProfileGender.value = user.gender || "male";
         DOM.editProfileRegion.value = user.region || "";
         populateDistrictSelect(
@@ -5938,6 +6001,11 @@ updateAuthInterface();
                 placeholder: "Tumanni tanlang"
             }
         );
+
+        DOM.editProfileMaritalStatus.value = user.maritalStatus || "";
+        DOM.editProfileChildrenCount.value = user.childrenCount || "";
+        updateChildrenCountVisibility();
+
         DOM.editProfileBio.value = user.bio || "";
 
         DOM.editProfileInterests.value = Array.isArray(user.interests)
@@ -5952,6 +6020,7 @@ updateAuthInterface();
 
         // Eski tanlangan avatar faylini tozalash
         DOM.editProfileAvatar.value = "";
+        DOM.editProfileAvatar.required = !user.hasAvatar;
 
         DOM.editProfileModal.hidden = false;
 
@@ -5968,6 +6037,11 @@ updateAuthInterface();
 
 function closeMyProfileEditor() {
     if (!DOM.editProfileModal) return;
+
+    if (state.requireProfileCompletion) {
+        showNotification("Avval profilingizni to'liq to'ldiring.", "error");
+        return;
+    }
 
     DOM.editProfileModal.hidden = true;
 }
@@ -5987,6 +6061,8 @@ async function saveMyProfile(event) {
     formData.append("gender", DOM.editProfileGender.value);
     formData.append("region", DOM.editProfileRegion.value);
     formData.append("district", DOM.editProfileDistrict.value.trim());
+    formData.append("maritalStatus", DOM.editProfileMaritalStatus.value);
+    formData.append("childrenCount", DOM.editProfileChildrenCount.value);
     formData.append("bio", DOM.editProfileBio.value.trim());
 
     const interests = DOM.editProfileInterests.value
@@ -6023,16 +6099,34 @@ async function saveMyProfile(event) {
         }
 
         // Joriy foydalanuvchi ma'lumotlarini yangilash
-       state.currentUser = normalizeUserResponse(result.user);
+        state.currentUser = normalizeUserResponse(result.user);
+
+        // Majburiy profil to'liq to'ldirilganini tekshirish
+        if (
+            state.requireProfileCompletion &&
+            !isProfileComplete(state.currentUser)
+        ) {
+            throw new Error("Profilni to'liq to'ldiring.");
+        }
 
         // Sidebar'dagi ism va avatarni yangilash
         updateAuthInterface();
+
+        const pendingChatUserId = state.pendingChatUserId;
+
+        state.requireProfileCompletion = false;
+        state.pendingChatUserId = null;
 
         closeMyProfileEditor();
 
         showNotification(
             result.message || "Profil muvaffaqiyatli yangilandi."
         );
+
+        // Profil to'ldirilgach, tanlangan suhbatni ochish
+        if (pendingChatUserId) {
+            openChat(pendingChatUserId);
+        }
 
     } catch (error) {
         console.error("Profilni saqlashda xatolik:", error);

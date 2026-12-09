@@ -1873,6 +1873,8 @@
     blockedUsers: [],
     reportedUsers: [],
     selectedUserId: null,
+    pendingChatUserId: null,
+    requireProfileCompletion: false,
     activeTab: "people",
     filters: {
       gender: "",
@@ -1880,6 +1882,7 @@
       ageMax: "",
       region: "",
       district: "",
+      maritalStatus: "",
       intention: "",
       language: ""
     },
@@ -2069,6 +2072,7 @@
       "filterAgeMax",
       "filterRegion",
       "filterDistrict",
+      "filterMaritalStatus",
       "filterIntention",
       "filterLanguage",
       "resetFilters",
@@ -2156,6 +2160,9 @@
       "editProfileGender",
       "editProfileRegion",
       "editProfileDistrict",
+      "editProfileMaritalStatus",
+      "editProfileChildrenCountGroup",
+      "editProfileChildrenCount",
       "editProfileBio",
       "editProfileInterests",
       "editProfileLanguages",
@@ -2336,12 +2343,15 @@
       id: String(user.id || user._id || ""),
       name: user.name || user.fullName || user.username || "Foydalanuvchi",
       username: user.username || "",
-      age: Number(user.age) || 18,
+      age: user.age !== void 0 && user.age !== null && user.age !== "" ? Number(user.age) : "",
       gender: user.gender || "",
       region: user.region || "",
       district: user.district || user.city || "",
       city: user.district || user.city || "",
+      maritalStatus: user.maritalStatus || "",
+      childrenCount: user.childrenCount || "",
       avatar,
+      hasAvatar: typeof user.hasAvatar === "boolean" ? user.hasAvatar : Boolean(user.avatarUrl || user.avatar || user.profileImage),
       online: Boolean(user.online || user.isOnline),
       bio: user.bio || "",
       interests: Array.isArray(user.interests) ? user.interests : [],
@@ -2952,6 +2962,9 @@
       if (filters.district && user.district !== filters.district) {
         return false;
       }
+      if (filters.maritalStatus && user.maritalStatus !== filters.maritalStatus) {
+        return false;
+      }
       if (!matchesIntention(user.intention, filters.intention)) {
         return false;
       }
@@ -3417,11 +3430,24 @@
       }
     }
   }
+  function isProfileComplete(user) {
+    const age = Number(user?.age);
+    return Boolean(
+      user && Number.isInteger(age) && age >= 18 && age <= 100 && ["male", "female", "other"].includes(user.gender) && String(user.region || "").trim() && String(user.district || "").trim() && ["single", "divorced"].includes(user.maritalStatus) && (user.maritalStatus !== "divorced" || ["none", "1", "2", "3", "4", "5+"].includes(user.childrenCount)) && Boolean(user.hasAvatar)
+    );
+  }
   function openChat(userId) {
     const user = getUser(userId);
     if (!user) return;
     if (state.blockedUsers.includes(userId)) {
       showNotification("Bu foydalanuvchi bloklangan.", "error");
+      return;
+    }
+    if (state.isAuthenticated && !isProfileComplete(state.currentUser)) {
+      state.pendingChatUserId = userId;
+      state.requireProfileCompletion = true;
+      openMyProfileEditor();
+      showNotification("Chatni boshlashdan oldin profilingizni to'ldiring.", "error");
       return;
     }
     state.selectedMessageIds = [];
@@ -3936,6 +3962,7 @@
       ageMax: DOM.filterAgeMax.value,
       region: DOM.filterRegion.value,
       district: DOM.filterDistrict.value,
+      maritalStatus: DOM.filterMaritalStatus.value,
       intention: DOM.filterIntention.value,
       language: DOM.filterLanguage.value
     };
@@ -3964,6 +3991,7 @@
       ageMax: "",
       region: "",
       district: "",
+      maritalStatus: "",
       intention: "",
       language: ""
     };
@@ -4777,6 +4805,7 @@
     });
     DOM.filterRegion?.addEventListener("change", updateDistrictOptions);
     DOM.editProfileRegion?.addEventListener("change", updateEditDistrictOptions);
+    DOM.editProfileMaritalStatus?.addEventListener("change", updateChildrenCountVisibility);
     DOM.attachImageButton?.addEventListener("click", () => {
       if (!state.selectedUserId) {
         showNotification("Avval suhbatdoshni tanlang.", "error");
@@ -4938,6 +4967,14 @@
       closeMyProfileEditor();
     });
   }
+  function updateChildrenCountVisibility() {
+    const isDivorced = DOM.editProfileMaritalStatus.value === "divorced";
+    DOM.editProfileChildrenCountGroup.hidden = !isDivorced;
+    DOM.editProfileChildrenCount.required = isDivorced;
+    if (!isDivorced) {
+      DOM.editProfileChildrenCount.value = "";
+    }
+  }
   async function openMyProfileEditor() {
     try {
       const result = await apiRequest("/api/profile");
@@ -4949,7 +4986,7 @@
         return;
       }
       DOM.editProfileName.value = user.name || "";
-      DOM.editProfileAge.value = user.age || 18;
+      DOM.editProfileAge.value = user.age || "";
       DOM.editProfileGender.value = user.gender || "male";
       DOM.editProfileRegion.value = user.region || "";
       populateDistrictSelect(
@@ -4960,11 +4997,15 @@
           placeholder: "Tumanni tanlang"
         }
       );
+      DOM.editProfileMaritalStatus.value = user.maritalStatus || "";
+      DOM.editProfileChildrenCount.value = user.childrenCount || "";
+      updateChildrenCountVisibility();
       DOM.editProfileBio.value = user.bio || "";
       DOM.editProfileInterests.value = Array.isArray(user.interests) ? user.interests.join(", ") : "";
       DOM.editProfileLanguages.value = Array.isArray(user.languages) ? user.languages.join(", ") : "";
       DOM.editProfileIntention.value = user.intention || "communication";
       DOM.editProfileAvatar.value = "";
+      DOM.editProfileAvatar.required = !user.hasAvatar;
       DOM.editProfileModal.hidden = false;
     } catch (error) {
       console.error("Profilni ochishda xatolik:", error);
@@ -4976,6 +5017,10 @@
   }
   function closeMyProfileEditor() {
     if (!DOM.editProfileModal) return;
+    if (state.requireProfileCompletion) {
+      showNotification("Avval profilingizni to'liq to'ldiring.", "error");
+      return;
+    }
     DOM.editProfileModal.hidden = true;
   }
   async function saveMyProfile(event) {
@@ -4988,6 +5033,8 @@
     formData.append("gender", DOM.editProfileGender.value);
     formData.append("region", DOM.editProfileRegion.value);
     formData.append("district", DOM.editProfileDistrict.value.trim());
+    formData.append("maritalStatus", DOM.editProfileMaritalStatus.value);
+    formData.append("childrenCount", DOM.editProfileChildrenCount.value);
     formData.append("bio", DOM.editProfileBio.value.trim());
     const interests = DOM.editProfileInterests.value.split(",").map((item) => item.trim()).filter(Boolean);
     const languages = DOM.editProfileLanguages.value.split(",").map((item) => item.trim()).filter(Boolean);
@@ -5009,11 +5056,20 @@
         throw new Error("Server yangilangan profilni qaytarmadi.");
       }
       state.currentUser = normalizeUserResponse(result.user);
+      if (state.requireProfileCompletion && !isProfileComplete(state.currentUser)) {
+        throw new Error("Profilni to'liq to'ldiring.");
+      }
       updateAuthInterface();
+      const pendingChatUserId = state.pendingChatUserId;
+      state.requireProfileCompletion = false;
+      state.pendingChatUserId = null;
       closeMyProfileEditor();
       showNotification(
         result.message || "Profil muvaffaqiyatli yangilandi."
       );
+      if (pendingChatUserId) {
+        openChat(pendingChatUserId);
+      }
     } catch (error) {
       console.error("Profilni saqlashda xatolik:", error);
       showNotification(

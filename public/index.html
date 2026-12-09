@@ -1170,6 +1170,19 @@
 
             <div class="form-group">
 
+                <label for="filterMaritalStatus">Oilaviy holat</label>
+
+                <select id="filterMaritalStatus" name="maritalStatus">
+                    <option value="">Barchasi</option>
+                    <option value="single">Bo'ydoq</option>
+                    <option value="divorced">Ajrashgan</option>
+                </select>
+
+            </div>
+
+
+            <div class="form-group">
+
                 <label for="filterIntention">Tanishuv maqsadi</label>
 
                 <select id="filterIntention" name="intention">
@@ -1306,6 +1319,28 @@
                     disabled
                 >
                     <option value="">Avval viloyatni tanlang</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="editProfileMaritalStatus">Oilaviy holat</label>
+                <select id="editProfileMaritalStatus" name="maritalStatus" required>
+                    <option value="">Oilaviy holatni tanlang</option>
+                    <option value="single">Bo'ydoq</option>
+                    <option value="divorced">Ajrashgan</option>
+                </select>
+            </div>
+
+            <div class="form-group" id="editProfileChildrenCountGroup" hidden>
+                <label for="editProfileChildrenCount">Farzandlar soni</label>
+                <select id="editProfileChildrenCount" name="childrenCount">
+                    <option value="">Tanlang</option>
+                    <option value="none">Yo'q</option>
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5+">5 yoki undan ko'p</option>
                 </select>
             </div>
 

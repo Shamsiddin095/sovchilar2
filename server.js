@@ -360,6 +360,7 @@ function publicUser(user) {
         avatar: user.avatar?.data
             ? `/api/users/${user._id}/avatar`
             : null,
+        hasAvatar: Boolean(user.avatar?.data),
         online: Boolean(user.isOnline),
         lastSeen: user.lastSeen,
         createdAt: user.createdAt
@@ -2507,8 +2508,13 @@ async function usersAreBlocked(userA, userB) {
 }
 
 function isProfileComplete(user) {
+    const age = Number(user?.age);
+
     return Boolean(
         user &&
+        Number.isInteger(age) &&
+        age >= 18 &&
+        age <= 100 &&
         ["male", "female", "other"].includes(user.gender) &&
         String(user.region || "").trim() &&
         String(user.district || "").trim() &&
@@ -2516,7 +2522,8 @@ function isProfileComplete(user) {
         (
             user.maritalStatus !== "divorced" ||
             ["none", "1", "2", "3", "4", "5+"].includes(user.childrenCount)
-        )
+        ) &&
+        Boolean(user.avatar?.data)
     );
 }
 
