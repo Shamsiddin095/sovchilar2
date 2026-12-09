@@ -351,6 +351,8 @@ function publicUser(user) {
         gender: user.gender,
         region: user.region,
         district: user.district,
+        maritalStatus: user.maritalStatus || "",
+        childrenCount: user.childrenCount || "",
         bio: user.bio,
         interests: user.interests || [],
         languages: user.languages || [],
@@ -455,6 +457,18 @@ const userSchema = new mongoose.Schema({
         type: String,
         default: "",
         maxlength: 100
+    },
+
+    maritalStatus: {
+        type: String,
+        enum: ["", "single", "divorced"],
+        default: ""
+    },
+
+    childrenCount: {
+        type: String,
+        enum: ["", "none", "1", "2", "3", "4", "5+"],
+        default: ""
     },
 
     bio: {
@@ -2264,6 +2278,34 @@ app.put(
             user.district = cleanText(req.body.district, 100);
         }
 
+        if (req.body.maritalStatus !== undefined) {
+            const maritalStatus = cleanText(req.body.maritalStatus, 20);
+
+            if (!["single", "divorced"].includes(maritalStatus)) {
+                return sendError(res, 400, "Oilaviy holat noto'g'ri.");
+            }
+
+            user.maritalStatus = maritalStatus;
+        }
+
+        if (req.body.childrenCount !== undefined) {
+            const childrenCount = cleanText(req.body.childrenCount, 10);
+
+            if (!["", "none", "1", "2", "3", "4", "5+"].includes(childrenCount)) {
+                return sendError(res, 400, "Farzandlar soni noto'g'ri.");
+            }
+
+            user.childrenCount = childrenCount;
+        }
+
+        if (user.maritalStatus === "divorced" && !user.childrenCount) {
+            return sendError(res, 400, "Farzandlar sonini tanlang.");
+        }
+
+        if (user.maritalStatus === "single") {
+            user.childrenCount = "";
+        }
+
         if (req.body.bio !== undefined) {
             user.bio = cleanText(req.body.bio, 1000);
         }
@@ -2366,8 +2408,7 @@ app.get(
                     ...blockedIds.map(id => new mongoose.Types.ObjectId(id))
                 ]
             },
-            isActive: true,
-            age: { $gte: minAge, $lte: maxAge }
+            isActive: true
         };
 
         if (gender) query.gender = gender;
@@ -2465,6 +2506,20 @@ async function usersAreBlocked(userA, userB) {
     }));
 }
 
+function isProfileComplete(user) {
+    return Boolean(
+        user &&
+        ["male", "female", "other"].includes(user.gender) &&
+        String(user.region || "").trim() &&
+        String(user.district || "").trim() &&
+        ["single", "divorced"].includes(user.maritalStatus) &&
+        (
+            user.maritalStatus !== "divorced" ||
+            ["none", "1", "2", "3", "4", "5+"].includes(user.childrenCount)
+        )
+    );
+}
+
 app.get(
     "/api/conversations",
     requireAuth,
@@ -2531,6 +2586,14 @@ app.post(
     "/api/conversations",
     requireAuth,
     asyncHandler(async (req, res) => {
+        if (!isProfileComplete(req.user)) {
+            return sendError(
+                res,
+                403,
+                "Suhbat boshlashdan oldin profilingizni to'liq to'ldiring."
+            );
+        }
+
         const targetId = req.body.userId || req.body.receiverId;
 
         if (!isValidObjectId(targetId)) {
@@ -2734,6 +2797,10 @@ app.post(
     requireAuth,
     upload.single("image"),
     asyncHandler(async (req, res) => {
+        if (!isProfileComplete(req.user)) {
+            return sendError(res, 403, "Xabar yuborishdan oldin profilingizni to'liq to'ldiring.");
+        }
+
         const conversationId = req.body.conversationId;
         const text = cleanText(req.body.text, 5000);
         const file = req.file;
@@ -2869,6 +2936,10 @@ app.post(
     requireAuth,
     upload.single("image"),
     asyncHandler(async (req, res) => {
+        if (!isProfileComplete(req.user)) {
+            return sendError(res, 403, "Rasm yuborishdan oldin profilingizni to'liq to'ldiring.");
+        }
+
         const conversationId = req.params.id;
 
         if (!isValidObjectId(conversationId)) {
@@ -3273,6 +3344,10 @@ app.post(
     "/api/face-chat/:conversationId/video/upload-url",
     requireAuth,
     asyncHandler(async (req, res) => {
+        if (!isProfileComplete(req.user)) {
+            return sendError(res, 403, "Video yuborishdan oldin profilingizni to'liq to'ldiring.");
+        }
+
         const conversationId = req.params.conversationId;
 
         if (!isValidObjectId(conversationId)) {
@@ -3372,6 +3447,10 @@ app.post(
     "/api/face-chat/:conversationId/video/confirm",
     requireAuth,
     asyncHandler(async (req, res) => {
+        if (!isProfileComplete(req.user)) {
+            return sendError(res, 403, "Video tasdiqlashdan oldin profilingizni to'liq to'ldiring.");
+        }
+
         const conversationId = req.params.conversationId;
 
         if (!isValidObjectId(conversationId)) {
@@ -3482,6 +3561,10 @@ app.get(
     "/api/face-chat/:conversationId/video/:userId",
     requireAuth,
     asyncHandler(async (req, res) => {
+        if (!isProfileComplete(req.user)) {
+            return sendError(res, 403, "Videoni ko'rishdan oldin profilingizni to'liq to'ldiring.");
+        }
+
         const { conversationId, userId: targetUserId } = req.params;
         const viewerId = String(req.user._id);
 
@@ -3569,6 +3652,10 @@ app.get(
     "/api/face-chat/:conversationId/status",
     requireAuth,
     asyncHandler(async (req, res) => {
+        if (!isProfileComplete(req.user)) {
+            return sendError(res, 403, "Face-to-Chat holatini ko'rishdan oldin profilingizni to'liq to'ldiring.");
+        }
+
         const conversationId = req.params.conversationId;
 
         if (!isValidObjectId(conversationId)) {
@@ -3644,6 +3731,10 @@ app.post(
     "/api/face-chat/:conversationId/viewed",
     requireAuth,
     asyncHandler(async (req, res) => {
+        if (!isProfileComplete(req.user)) {
+            return sendError(res, 403, "Videoni ko'rishdan oldin profilingizni to'liq to'ldiring.");
+        }
+
         const conversationId = req.params.conversationId;
 
         if (!isValidObjectId(conversationId)) {
@@ -3712,6 +3803,10 @@ app.post(
     "/api/face-chat/:conversationId/consent",
     requireAuth,
     asyncHandler(async (req, res) => {
+        if (!isProfileComplete(req.user)) {
+            return sendError(res, 403, "Rozilik berishdan oldin profilingizni to'liq to'ldiring.");
+        }
+
         const conversationId = req.params.conversationId;
 
         if (!isValidObjectId(conversationId)) {
