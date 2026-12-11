@@ -28,6 +28,10 @@
     {
       "path": "/api/cron/face-chat-cleanup",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/live-room-expiry",
+      "schedule": "* * * * *"
     }
   ]
 }

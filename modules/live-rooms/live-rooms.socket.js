@@ -50,7 +50,7 @@ export function attachLiveRoomSockets(io) {
 
                 const room = await LiveRoom.findOne({
                     _id: roomId,
-                    status: "active"
+                    status: { $in: ["active", "full"] }
                 }).select("_id");
 
                 if (!room) {

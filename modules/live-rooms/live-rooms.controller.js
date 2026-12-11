@@ -1,14 +1,13 @@
 import mongoose from "mongoose";
 import { AccessToken } from "livekit-server-sdk";
+import { deleteLiveKitRoomIfExists } from "./livekit-cleanup.js";
 
 import {
-    validateCreateRoom,
-    validateUpdateRoom,
-    validateJoinRoom
+    validatePurchaseRoom,
+    validateJoinPrivateRoom
 } from "./live-rooms.validation.js";
 
 const validId = value => mongoose.Types.ObjectId.isValid(value);
-
 const getUserId = req => req.user?._id;
 
 function sendError(res, error) {
@@ -49,28 +48,8 @@ function emitParticipantsUpdated(io, roomId) {
     emitRoomEvent(io, roomId, "live-room:participants-updated");
 }
 
-function emitRoomEndedToParticipants(io, roomId, participantUserIds = []) {
-    console.log("[LIVE ROOM END] Xona:", String(roomId));
-    console.log("[LIVE ROOM END] Qatnashchilar:", participantUserIds);
-
+function emitRoomEnded(io, roomId) {
     emitRoomEvent(io, roomId, "live-room:ended");
-
-    for (const userId of participantUserIds) {
-        if (!userId) continue;
-
-        const channel = `user:${String(userId)}`;
-
-        const socketIds = [
-            ...(io?.sockets?.adapter?.rooms?.get(channel) || [])
-        ];
-
-        console.log("[LIVE ROOM END] Hodisa yuborilmoqda:", channel);
-        console.log("[LIVE ROOM END] Kanal socketlari:", socketIds);
-
-        io?.to(channel).emit("live-room:ended", {
-            roomId: String(roomId)
-        });
-    }
 }
 
 export function createLiveRoomsController(service, io) {
@@ -79,71 +58,34 @@ export function createLiveRoomsController(service, io) {
     }
 
     return {
-        liveKitToken: async (req, res) => {
+        catalog: async (req, res) => {
             try {
-                validateParamId(req.params.roomId, "Xona");
+                const result = await service.getCatalog(getUserId(req));
+                return res.json({ success: true, ...result });
+            } catch (error) {
+                return sendError(res, error);
+            }
+        },
 
-                const apiKey = process.env.LIVEKIT_API_KEY;
-                const apiSecret = process.env.LIVEKIT_API_SECRET;
-                const serverUrl = process.env.LIVEKIT_URL;
-
-                if (!apiKey || !apiSecret || !serverUrl) {
-                    const error = new Error(
-                        "LiveKit server sozlamalari to'liq kiritilmagan."
-                    );
-                    error.statusCode = 503;
-                    error.code = "LIVEKIT_NOT_CONFIGURED";
-                    throw error;
-                }
-
-                const userId = getUserId(req);
-
-                const { room, participant } =
-                    await service.getLiveKitParticipant(
-                        req.params.roomId,
-                        userId
-                    );
-
-                const roomName = "chatme-live-" + String(room._id);
-                const canPublish =
-                    participant.role !== "viewer" &&
-                    participant.isVideoParticipant === true;
-
-                const accessToken = new AccessToken(
-                    apiKey,
-                    apiSecret,
-                    {
-                        identity: String(userId),
-                        ttl: "10m"
-                    }
+        invitees: async (req, res) => {
+            try {
+                const result = await service.searchInviteCandidates(
+                    getUserId(req),
+                    req.query.q || ""
                 );
-
-                accessToken.addGrant({
-                    roomJoin: true,
-                    room: roomName,
-                    canPublish,
-                    canSubscribe: true,
-                    canPublishData: canPublish
-                });
-
-                const token = await accessToken.toJwt();
 
                 return res.json({
                     success: true,
-                    serverUrl,
-                    roomName,
-                    token,
-                    role: participant.role,
-                    canPublish
+                    users: result
                 });
             } catch (error) {
                 return sendError(res, error);
             }
         },
 
-        createRoom: async (req, res) => {
+        purchaseRoom: async (req, res) => {
             try {
-                const validation = validateCreateRoom(req.body);
+                const validation = validatePurchaseRoom(req.body || {});
 
                 if (!validation.valid) {
                     return res.status(400).json({
@@ -153,14 +95,16 @@ export function createLiveRoomsController(service, io) {
                     });
                 }
 
-                const room = await service.createRoom(
+                const result = await service.purchaseRoom(
                     getUserId(req),
                     validation.value
                 );
 
+                emitParticipantsUpdated(io, result.room._id);
+
                 return res.status(201).json({
                     success: true,
-                    room
+                    ...result
                 });
             } catch (error) {
                 return sendError(res, error);
@@ -202,29 +146,57 @@ export function createLiveRoomsController(service, io) {
             }
         },
 
-        updateRoom: async (req, res) => {
+        liveKitToken: async (req, res) => {
             try {
                 validateParamId(req.params.roomId, "Xona");
 
-                const validation = validateUpdateRoom(req.body);
+                const apiKey = process.env.LIVEKIT_API_KEY;
+                const apiSecret = process.env.LIVEKIT_API_SECRET;
+                const serverUrl = process.env.LIVEKIT_URL;
 
-                if (!validation.valid) {
-                    return res.status(400).json({
-                        success: false,
-                        code: "VALIDATION_ERROR",
-                        message: validation.message
-                    });
+                if (!apiKey || !apiSecret || !serverUrl) {
+                    const error = new Error(
+                        "LiveKit server sozlamalari to'liq kiritilmagan."
+                    );
+                    error.statusCode = 503;
+                    error.code = "LIVEKIT_NOT_CONFIGURED";
+                    throw error;
                 }
 
-                const room = await service.updateRoom(
-                    req.params.roomId,
-                    getUserId(req),
-                    validation.value
-                );
+                const userId = getUserId(req);
+                const { room, participant } =
+                    await service.getLiveKitParticipant(
+                        req.params.roomId,
+                        userId
+                    );
+
+                const roomName = "chatme-live-" + String(room._id);
+                const canPublish =
+                    participant.role !== "viewer" &&
+                    participant.isVideoParticipant === true;
+
+                const accessToken = new AccessToken(apiKey, apiSecret, {
+                    identity: String(userId),
+                    ttl: "10m"
+                });
+
+                accessToken.addGrant({
+                    roomJoin: true,
+                    room: roomName,
+                    canPublish,
+                    canSubscribe: true,
+                    canPublishData: canPublish
+                });
+
+                const token = await accessToken.toJwt();
 
                 return res.json({
                     success: true,
-                    room
+                    serverUrl,
+                    roomName,
+                    token,
+                    role: participant.role,
+                    canPublish
                 });
             } catch (error) {
                 return sendError(res, error);
@@ -235,43 +207,8 @@ export function createLiveRoomsController(service, io) {
             try {
                 validateParamId(req.params.roomId, "Xona");
 
-                const validation = validateJoinRoom(req.body || {});
-
-                if (!validation.valid) {
-                    return res.status(400).json({
-                        success: false,
-                        code: "VALIDATION_ERROR",
-                        message: validation.message
-                    });
-                }
-
                 const result = await service.joinRoom(
                     req.params.roomId,
-                    getUserId(req),
-                    validation.value.requestedRole
-                );
-
-                if (result.status === "joined") {
-                    emitParticipantsUpdated(io, req.params.roomId);
-                }
-
-                return res.json({
-                    success: true,
-                    ...result
-                });
-            } catch (error) {
-                return sendError(res, error);
-            }
-        },
-
-        approveRequest: async (req, res) => {
-            try {
-                validateParamId(req.params.roomId, "Xona");
-                validateParamId(req.params.requestId, "So'rov");
-
-                const result = await service.approveJoinRequest(
-                    req.params.roomId,
-                    req.params.requestId,
                     getUserId(req)
                 );
 
@@ -286,20 +223,30 @@ export function createLiveRoomsController(service, io) {
             }
         },
 
-        rejectRequest: async (req, res) => {
+        joinPrivateRoom: async (req, res) => {
             try {
                 validateParamId(req.params.roomId, "Xona");
-                validateParamId(req.params.requestId, "So'rov");
 
-                const request = await service.rejectJoinRequest(
+                const validation = validateJoinPrivateRoom(req.body || {});
+                if (!validation.valid) {
+                    return res.status(400).json({
+                        success: false,
+                        code: "VALIDATION_ERROR",
+                        message: validation.message
+                    });
+                }
+
+                const result = await service.joinPrivateRoom(
                     req.params.roomId,
-                    req.params.requestId,
-                    getUserId(req)
+                    getUserId(req),
+                    validation.value.code
                 );
+
+                emitParticipantsUpdated(io, req.params.roomId);
 
                 return res.json({
                     success: true,
-                    request
+                    ...result
                 });
             } catch (error) {
                 return sendError(res, error);
@@ -315,78 +262,79 @@ export function createLiveRoomsController(service, io) {
                     getUserId(req)
                 );
 
-                const {
-                    participantUserIds = [],
-                    ...publicResult
-                } = result;
-
                 if (result.ended) {
-                    emitRoomEndedToParticipants(
-                        io,
-                        req.params.roomId,
-                        participantUserIds
-                    );
+                    emitRoomEnded(io, req.params.roomId);
                 } else {
                     emitParticipantsUpdated(io, req.params.roomId);
                 }
 
                 return res.json({
                     success: true,
-                    ...publicResult
+                    ...result
                 });
             } catch (error) {
                 return sendError(res, error);
             }
         },
 
-        kickParticipant: async (req, res) => {
+        connectionReady: async (req, res) => {
             try {
                 validateParamId(req.params.roomId, "Xona");
-                validateParamId(req.params.userId, "Foydalanuvchi");
 
-                const participant = await service.kickParticipant(
+                const result = await service.markConnectionReady(
                     req.params.roomId,
-                    req.params.userId,
                     getUserId(req)
                 );
 
-                emitRoomEvent(io, req.params.roomId, "live-room:participant-removed", {
-                    userId: String(req.params.userId)
-                });
-                emitParticipantsUpdated(io, req.params.roomId);
-
                 return res.json({
                     success: true,
-                    participant
+                    ...result
                 });
             } catch (error) {
                 return sendError(res, error);
             }
         },
 
-        endRoom: async (req, res) => {
+        expireRoom: async (req, res) => {
             try {
                 validateParamId(req.params.roomId, "Xona");
 
-                const result = await service.endRoom(
+                const result = await service.expireRoomIfDue(
+                    req.params.roomId
+                );
+
+                if (result.ended) {
+                    emitRoomEnded(io, req.params.roomId);
+                    await deleteLiveKitRoomIfExists(req.params.roomId);
+                }
+
+                return res.json({
+                    success: true,
+                    ...result
+                });
+            } catch (error) {
+                return sendError(res, error);
+            }
+        },
+
+        connectionFailed: async (req, res) => {
+            try {
+                validateParamId(req.params.roomId, "Xona");
+
+                const result = await service.markConnectionFailed(
                     req.params.roomId,
                     getUserId(req)
                 );
 
-                const {
-                    participantUserIds = [],
-                    ...publicResult
-                } = result;
-
-                emitRoomEndedToParticipants(
-                    io,
-                    req.params.roomId,
-                    participantUserIds
-                );
+                if (result.ended) {
+                    emitRoomEnded(io, req.params.roomId);
+                } else {
+                    emitParticipantsUpdated(io, req.params.roomId);
+                }
 
                 return res.json({
                     success: true,
-                    ...publicResult
+                    ...result
                 });
             } catch (error) {
                 return sendError(res, error);

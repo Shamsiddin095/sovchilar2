@@ -1,49 +1,32 @@
 import Joi from "joi";
 
-const createRoomSchema = Joi.object({
-    title: Joi.string().trim().min(3).max(80).required(),
+const objectId = Joi.string().hex().length(24);
 
-    description: Joi.string()
-        .trim()
-        .max(500)
-        .allow("")
-        .default(""),
+const purchaseRoomSchema = Joi.object({
+    roomTypeCode: Joi.string()
+        .valid("lyuks_2", "komfort_4", "start_6")
+        .required(),
 
-    maxVideoParticipants: Joi.number()
+    roomMode: Joi.string()
+        .valid("open", "private")
+        .required(),
+
+    durationMinutes: Joi.number()
         .integer()
-        .min(2)
-        .max(6)
-        .default(6),
+        .valid(1, 5, 10, 15, 30, 45, 60)
+        .required(),
 
-    maxViewers: Joi.number()
-        .integer()
-        .min(0)
-        .max(1000)
-        .default(100),
-
-    isPrivate: Joi.boolean().default(false)
+    inviteeIds: Joi.when("roomMode", {
+        is: "private",
+        then: Joi.array().items(objectId).unique().min(1).max(5).required(),
+        otherwise: Joi.array().items(objectId).unique().max(5).default([])
+    })
 }).unknown(false);
 
-const updateRoomSchema = Joi.object({
-    title: Joi.string().trim().min(3).max(80),
-
-    description: Joi.string()
-        .trim()
-        .max(500)
-        .allow(""),
-
-    maxViewers: Joi.number()
-        .integer()
-        .min(0)
-        .max(1000),
-
-    isPrivate: Joi.boolean()
-}).min(1).unknown(false);
-
-const joinRoomSchema = Joi.object({
-    requestedRole: Joi.string()
-        .valid("speaker", "viewer")
-        .default("speaker")
+const joinPrivateSchema = Joi.object({
+    code: Joi.string()
+        .pattern(/^[a-f0-9]{36}$/i)
+        .required()
 }).unknown(false);
 
 const validate = (schema, data) => {
@@ -56,9 +39,7 @@ const validate = (schema, data) => {
     if (result.error) {
         return {
             valid: false,
-            message: result.error.details
-                .map(item => item.message)
-                .join("; ")
+            message: result.error.details.map(item => item.message).join("; ")
         };
     }
 
@@ -68,11 +49,8 @@ const validate = (schema, data) => {
     };
 };
 
-export const validateCreateRoom = data =>
-    validate(createRoomSchema, data);
+export const validatePurchaseRoom = data =>
+    validate(purchaseRoomSchema, data);
 
-export const validateUpdateRoom = data =>
-    validate(updateRoomSchema, data);
-
-export const validateJoinRoom = data =>
-    validate(joinRoomSchema, data);
+export const validateJoinPrivateRoom = data =>
+    validate(joinPrivateSchema, data);

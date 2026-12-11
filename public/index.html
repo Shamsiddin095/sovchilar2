@@ -6,11 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#ffffff">
 
-    <title>ChatMe — Yangi insonlar, yangi suhbatlar</title>
+    <title>Sovchilar — Yangi tanishuvlar</title>
 
     <meta
         name="description"
-        content="ChatMe — yangi insonlar bilan tanishing, suhbat boshlang va yangi do'stlar orttiring."
+        content="Sovchilar — jiddiy tanishuvlar va yangi tanishlar."
     >
 
     <link rel="stylesheet" href="style.css">
@@ -40,7 +40,7 @@
         <h2 id="authModalTitle">Ro'yxatdan o'tish</h2>
 
         <p id="authModalDescription">
-            ChatMe'ga qo'shiling va yangi insonlar bilan tanishing.
+            Sovchilar'ga qo'shiling va yangi insonlar bilan tanishing.
         </p>
 
         <!-- TELEGRAM ORQALI RO'YXATDAN O'TISH -->
@@ -167,7 +167,7 @@
                     maxlength="30"
                     required
                     autocomplete="username"
-                    placeholder="ChatMe loginingiz"
+                    placeholder="Sovchilar loginingiz"
                 >
 
                 <button
@@ -281,6 +281,40 @@
 
         </form>
 
+        <!-- YANGI QURILMA UCHUN LOGIN OTP -->
+        <form id="loginOtpForm" hidden>
+            <div class="login-otp-info">
+                <p><b>Yangi qurilma aniqlandi.</b></p>
+                <p>Hisobingiz xavfsizligi uchun Telegram akkauntingizga yuborilgan 6 xonali kodni kiriting.</p>
+            </div>
+
+            <label>Telegram tasdiqlash kodi</label>
+            <input
+                id="loginOtpCode"
+                name="code"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]{6}"
+                minlength="6"
+                maxlength="6"
+                autocomplete="one-time-code"
+                placeholder="000000"
+                required
+            >
+
+            <button type="submit" class="auth-submit-button" id="loginOtpVerifyButton">
+                Qurilmani tasdiqlash
+            </button>
+
+            <button type="button" class="auth-back-button" id="loginOtpResendButton">
+                Kodni qayta yuborish
+            </button>
+
+            <button type="button" class="auth-back-button" id="loginOtpBackButton">
+                ← Login oynasiga qaytish
+            </button>
+        </form>
+
         <p class="auth-switch">
             <span id="authSwitchText">Hisobingiz bormi?</span>
             <button type="button" id="switchAuthMode">Kirish</button>
@@ -309,7 +343,7 @@
                 <span class="logo-icon">
                     <i class="fa-solid fa-comments"></i>
                 </span>
-                <span class="logo-text">ChatMe</span>
+                <span class="logo-text">Sovchilar</span>
             </a>
 
         </div>
@@ -330,6 +364,7 @@
             <div class="my-account-info">
                 <h3 id="myName">Mening profilim</h3>
                 <span class="account-status">Profilim</span>
+
             </div>
 
             <button
@@ -518,15 +553,13 @@
                 >
                     <i class="fa-solid fa-gear"></i>
                 </button>
+                <div class="diamond-balance" id="diamondBalance" hidden>
+                    <span aria-hidden="true">💎</span>
+                    <strong id="diamondBalanceValue">0</strong>
+                    <span>diamond</span>
+                </div>
 
-                <button
-                    type="button"
-                    class="icon-button"
-                    id="privacyButton"
-                    aria-label="Maxfiylik"
-                >
-                    <i class="fa-solid fa-shield-halved"></i>
-                </button>
+                
 
             </div>
 
@@ -689,83 +722,6 @@
 
 
 
-        <!-- FACE-TO-CHAT TANISHUV PANELI -->
-        <section class="face-chat-stage" id="faceChatStage" hidden>
-            <div class="face-chat-stage-header">
-                <h2>Face-to-Chat</h2>
-                <p>Avval yuzma-yuz tanishuv. Keyin muloqot.</p>
-                <p id="faceChatExpiry"></p>
-            </div>
-
-            <div class="face-chat-videos">
-                <article class="face-chat-video-card">
-                    <h3>Sizning videongiz</h3>
-                    <div class="face-chat-player">
-                        <video id="faceChatMyVideo" playsinline preload="auto" hidden></video>
-                        <button type="button" class="face-chat-play-button" id="faceChatMyPlayButton" aria-label="O'z videongizni ijro etish" hidden>
-                            <i class="fa-solid fa-play"></i>
-                        </button>
-                    </div>
-                    <p id="faceChatMyStatus">Video yuborilmagan</p>
-                </article>
-
-                <article class="face-chat-video-card">
-                    <h3>Suhbatdoshingiz videosi</h3>
-                    <div class="face-chat-player">
-                        <video id="faceChatTheirVideo" playsinline preload="auto" hidden></video>
-                        <button type="button" class="face-chat-play-button" id="faceChatTheirPlayButton" aria-label="Suhbatdoshingiz videosini ijro etish" hidden>
-                            <i class="fa-solid fa-play"></i>
-                        </button>
-                    </div>
-                    <p id="faceChatTheirStatus">Video kutilmoqda</p>
-                </article>
-            </div>
-
-            <div class="face-chat-record-area">
-                <button
-                    type="button"
-                    class="face-chat-consent-button"
-                    id="faceChatRecordButton"
-                >
-                    <i class="fa-solid fa-video"></i>
-                    Video yozish / yuborish
-                </button>
-            </div>
-
-            <div class="face-chat-consent-area">
-                <p id="faceChatInstruction">
-                    Birinchi salomni video orqali yuboring.
-                </p>
-
-                <button
-                    type="button"
-                    class="face-chat-consent-button"
-                    id="faceChatConsentButton"
-                    disabled
-                >
-                    Menga yoqdi, tanishishni boshlash
-                </button>
-
-                <button
-                    type="button"
-                    class="face-chat-decline-button"
-                    id="faceChatDeclineButton"
-                    hidden
-                >
-                    Tanishuvni rad etish
-                </button>
-
-                <button
-                    type="button"
-                    class="face-chat-consent-button"
-                    id="faceChatRestartButton"
-                    hidden
-                >
-                    <i class="fa-solid fa-rotate-right"></i>
-                    Yangi tanishuv taklifini yuborish
-                </button>
-            </div>
-        </section>
 
         <!-- BOSHLANG'ICH OYNA -->
         <section class="welcome-screen" id="welcomeScreen">
@@ -1430,54 +1386,6 @@
      XABARNOMALAR
 ======================================= -->
 
-<div class="face-video-modal" id="faceVideoModal" hidden>
-    <div class="face-video-dialog" role="dialog" aria-modal="true" aria-labelledby="faceVideoTitle">
-        <div class="face-video-header">
-            <div>
-                <h2 id="faceVideoTitle">Face-to-Chat</h2>
-                <p>Avval yuzma-yuz tanishuv. Keyin muloqot.</p>
-            </div>
-            <button type="button" class="icon-button" id="faceVideoCloseButton" aria-label="Yopish">
-                <i class="fa-solid fa-xmark"></i>
-            </button>
-        </div>
-
-        <div class="face-video-stage">
-            <video id="faceVideoLive" autoplay muted playsinline></video>
-            <video id="faceVideoPreview" controls playsinline hidden></video>
-            <div class="face-video-placeholder" id="faceVideoPlaceholder">
-                <i class="fa-solid fa-camera"></i>
-                <span>Kamera tayyorlanmoqda...</span>
-            </div>
-        </div>
-
-        <div class="face-video-timer" id="faceVideoTimer">00:00 / 00:03</div>
-        <p class="face-video-status" id="faceVideoStatus">
-            Kamera ochilishi bilan video avtomatik yoziladi.
-        </p>
-
-        <div class="face-video-actions">
-            <button type="button" class="face-video-action secondary" id="faceVideoStartButton" hidden>
-                <i class="fa-solid fa-circle"></i> Yozishni boshlash
-            </button>
-            <button type="button" class="face-video-action danger" id="faceVideoStopButton" disabled hidden>
-                <i class="fa-solid fa-stop"></i> To‘xtatish
-            </button>
-            <button type="button" class="face-video-action secondary" id="faceVideoRetakeButton" hidden>
-                <i class="fa-solid fa-rotate-right"></i> Qayta yozish
-            </button>
-            <button type="button" class="face-video-action primary" id="faceVideoConfirmButton" disabled>
-                <i class="fa-solid fa-check"></i> Yuborish
-            </button>
-        </div>
-
-        <p class="face-video-note">
-            Video 3 soniyagacha ovoz bilan yoziladi. Yuborishdan oldin qayta yozishingiz mumkin.
-        </p>
-    </div>
-</div>
-
-
 <!-- VIDEO QO'NG'IROQ OYNASI -->
 <div class="face-video-modal" id="videoCallModal" hidden>
     <div class="face-video-dialog video-call-dialog" role="dialog" aria-modal="true" aria-labelledby="videoCallTitle">
@@ -1490,9 +1398,9 @@
                 <i class="fa-solid fa-xmark"></i>
             </button>
         </div>
-        <div class="video-call-stage">
-            <video id="videoCallRemoteVideo" autoplay playsinline></video>
-            <div class="video-call-local">
+        <div class="video-call-stage" id="videoCallStage">
+            <video id="videoCallRemoteVideo" autoplay playsinline tabindex="0" aria-label="Suhbatdosh videosi"></video>
+            <div class="video-call-local" id="videoCallLocalContainer" role="button" tabindex="0" aria-label="Videolarni almashtirish">
                 <video id="videoCallLocalVideo" autoplay muted playsinline></video>
             </div>
             <div class="video-call-placeholder" id="videoCallPlaceholder">
@@ -1518,6 +1426,47 @@
             </button>
         </div>
     </div>
+</div>
+
+
+<!-- DEVICE MANAGEMENT MODAL -->
+<div class="modal-overlay" id="deviceManagementModal" hidden>
+    <section class="modal-content device-management-content"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="deviceManagementTitle">
+
+        <div class="modal-header">
+            <h2 id="deviceManagementTitle">Qurilmalarim</h2>
+            <button type="button"
+                class="icon-button"
+                id="closeDeviceManagementModal"
+                aria-label="Yopish">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <p class="device-management-description">
+            Hisobingizga kirilgan qurilmalarni boshqaring.
+        </p>
+
+        <div class="device-management-toolbar">
+            <button type="button" id="refreshDevicesButton"
+                class="device-refresh-button">
+                <i class="fa-solid fa-rotate"></i> Yangilash
+            </button>
+
+            <button type="button" id="revokeOtherDevicesButton"
+                class="device-revoke-all-button">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                Boshqa qurilmalardan chiqish
+            </button>
+        </div>
+
+        <div id="deviceList" class="device-list" aria-live="polite">
+            <p class="device-list-message">Qurilmalar yuklanmoqda...</p>
+        </div>
+    </section>
 </div>
 
 <div

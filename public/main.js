@@ -122,7 +122,7 @@ async function initializePushNotifications() {
 
         await PushNotifications.createChannel({
             id: "chat_messages_v2",
-            name: "ChatMe xabarlari",
+            name: "Sovchilar xabarlari",
             description: "Yangi xabarlar haqida bildirishnomalar",
             importance: 5,
             sound: "sms",
@@ -295,125 +295,6 @@ await loadConversationsFromServer();
     });
 
     // Yangi xabar
-    // FACE-TO-CHAT: yangi video kelganida bildirishnoma
-    muloqSocket.on("face-chat:video-ready", async data => {
-        if (!data?.conversationId || !state.currentUser) return;
-
-        console.log("FACE-TO-CHAT: yangi video taklifi:", data);
-
-        await loadConversationsFromServer();
-
-        const sender = state.users.find(
-            user => String(user.id) === String(data.senderId)
-        );
-
-        showNotification(
-            `${sender?.name || "Foydalanuvchi"} sizga Face-to-Chat videosini yubordi!`,
-            "success"
-        );
-
-        renderChats();
-
-        if (String(state.selectedUserId) === String(data.senderId)) {
-            // Yangi video kelganda eski video manbasi va holatini tozalaymiz.
-            clearFaceChatVideoElements();
-            await refreshFaceChatPanel(data.senderId);
-        }
-    });
-
-    // FACE-TO-CHAT: video ko'rildi
-    muloqSocket.on("face-chat:video-viewed", async data => {
-        if (!data?.conversationId || !state.currentUser) return;
-
-        console.log("FACE-TO-CHAT: video ko'rildi:", data);
-
-        if (!state.selectedUserId) return;
-
-        const conversation = getConversation(state.selectedUserId);
-
-        if (String(conversation?.serverId) === String(data.conversationId)) {
-            await refreshFaceChatPanel(state.selectedUserId);
-            showNotification("Suhbatdoshingiz videongizni ko'rdi.", "success");
-        }
-    });
-
-    // FACE-TO-CHAT: ikkinchi tomon rozilik berdi
-    muloqSocket.on("face-chat:consent-updated", async data => {
-        if (!data?.conversationId || !state.currentUser) return;
-
-        console.log("FACE-TO-CHAT: rozilik yangilandi:", data);
-
-        if (!state.selectedUserId) return;
-
-        const conversation = getConversation(state.selectedUserId);
-
-        if (String(conversation?.serverId) === String(data.conversationId)) {
-            await refreshFaceChatPanel(state.selectedUserId);
-            showNotification("Suhbatdoshingiz tanishishni davom ettirishga rozilik berdi.", "success");
-        }
-    });
-
-    // FACE-TO-CHAT: ikkala tomon rozilik berdi, chat ochildi
-    muloqSocket.on("face-chat:unlocked", async data => {
-        if (!data?.conversationId || !state.currentUser) return;
-
-        console.log("FACE-TO-CHAT: chat ochildi:", data);
-
-        if (!state.selectedUserId) return;
-
-        const conversation = getConversation(state.selectedUserId);
-
-        if (String(conversation?.serverId) === String(data.conversationId)) {
-            await playFaceChatUnlockAnimation(
-                state.selectedUserId,
-                data.conversationId
-            );
-        }
-    });
-
-    // FACE-TO-CHAT: 24 soatlik taklif muddati tugadi
-    muloqSocket.on("face-chat:expired", async data => {
-        if (!data?.conversationId || !state.currentUser) return;
-
-        console.log("FACE-TO-CHAT: taklif muddati tugadi:", data);
-
-        if (!state.selectedUserId) return;
-
-        const conversation = getConversation(state.selectedUserId);
-
-        if (String(conversation?.serverId) === String(data.conversationId)) {
-            await refreshFaceChatPanel(state.selectedUserId);
-            showNotification("Face-to-Chat taklifining 24 soatlik muddati tugadi.", "error");
-        }
-    });
-
-    // FACE-TO-CHAT: qayta yuborilgan taklif
-    muloqSocket.on("face-chat:restarted", async data => {
-        if (!data?.conversationId || !state.currentUser || !state.selectedUserId) return;
-
-        const conversation = getConversation(state.selectedUserId);
-        if (String(conversation?.serverId) === String(data.conversationId)) {
-            await refreshFaceChatPanel(state.selectedUserId);
-            showNotification("Yangi Face-to-Chat taklifi yuborildi.", "success");
-        }
-    });
-
-    // FACE-TO-CHAT: taklif rad etildi
-    muloqSocket.on("face-chat:declined", async data => {
-        if (!data?.conversationId || !state.currentUser) return;
-
-        console.log("FACE-TO-CHAT: taklif rad etildi:", data);
-
-        if (!state.selectedUserId) return;
-
-        const conversation = getConversation(state.selectedUserId);
-
-        if (String(conversation?.serverId) === String(data.conversationId)) {
-            await refreshFaceChatPanel(state.selectedUserId);
-            showNotification("Face-to-Chat taklifi rad etildi.", "error");
-        }
-    });
-
     muloqSocket.on("message:new", message => {
         console.log("YANGI XABAR KELDI:", message);
         handleIncomingSocketMessage(message);
@@ -727,6 +608,7 @@ function videoCallRingtoneStop() {
 
 function videoCallShowModal() {
     DOM.videoCallModal.hidden = false;
+    DOM.videoCallStage?.classList.remove("self-view-large");
     DOM.videoCallAcceptButton.hidden = true;
     DOM.videoCallDeclineButton.hidden = true;
     DOM.videoCallEndButton.hidden = false;
@@ -941,15 +823,6 @@ async function videoCallStart() {
             throw new Error("Suhbat topilmadi.");
         }
 
-        const result = await apiRequest(
-            "/api/face-chat/" +
-            encodeURIComponent(conversation.serverId) +
-            "/status"
-        );
-
-        if (result?.faceChat?.status !== "unlocked") {
-            throw new Error("Avval ikkala tomon Face-to-Chat tanishuviga rozilik berishi kerak.");
-        }
 
         videoCallConversationId = String(conversation.serverId);
         videoCallRemoteUserId = String(selectedUser.id);
@@ -1113,8 +986,14 @@ const APP_CONFIG = {
         passwordForgot: "/api/auth/password/forgot",
         passwordReset: "/api/auth/password/reset",
         login: "/api/auth/login",
+        loginVerify: "/api/auth/login/verify",
+        loginResend: "/api/auth/login/resend",
         me: "/api/auth/me",
-        logout: "/api/auth/logout"
+        wallet: "/api/wallet",
+        logout: "/api/auth/logout",
+        devices: "/api/auth/devices",
+        revokeDevice: "/api/auth/devices/",
+        revokeOtherDevices: "/api/auth/devices/revoke-others"
     }
 };
 
@@ -1348,6 +1227,7 @@ const REGION_DISTRICTS = {
 const state = {
     currentUser: null,
     isAuthenticated: false,
+    walletBalance: 0,
 
 users: [],
 
@@ -1587,6 +1467,8 @@ function cacheDOM() {
         "authModalDescription",
         "registerForm",
         "loginForm",
+        "loginOtpForm",
+        "loginOtpCode",
         "registerInitialFields",
         "registerTelegramStep",
         "registerAvatar",
@@ -1615,6 +1497,8 @@ function cacheDOM() {
         // =========================
         "myAvatar",
         "myName",
+        "diamondBalance",
+        "diamondBalanceValue",
         "globalSearch",
         "clearSearch",
 
@@ -1644,7 +1528,12 @@ function cacheDOM() {
         "filterButton",
         "myProfileButton",
         "settingsButton",
-        "privacyButton",
+        "deviceManagementModal",
+        "closeDeviceManagementModal",
+        "refreshDevicesButton",
+        "revokeOtherDevicesButton",
+        "deviceList",
+
 
         // =========================
         // FILTERS
@@ -1698,6 +1587,8 @@ function cacheDOM() {
         "videoCallCloseButton",
         "videoCallRemoteVideo",
         "videoCallLocalVideo",
+        "videoCallStage",
+        "videoCallLocalContainer",
         "videoCallPlaceholder",
         "videoCallAcceptButton",
         "videoCallMicButton",
@@ -1707,33 +1598,6 @@ function cacheDOM() {
 
         // Face-to-Chat
         "faceVideoButton",
-        "faceVideoModal",
-        "faceVideoCloseButton",
-        "faceVideoLive",
-        "faceVideoPreview",
-        "faceVideoPlaceholder",
-        "faceVideoTimer",
-        "faceVideoStatus",
-        "faceVideoStartButton",
-        "faceVideoStopButton",
-        "faceVideoRetakeButton",
-
-        "faceVideoConfirmButton",
-
-        // Face-to-Chat stage
-        "faceChatStage",
-        "faceChatExpiry",
-        "faceChatMyVideo",
-        "faceChatMyPlayButton",
-        "faceChatMyStatus",
-        "faceChatTheirVideo",
-        "faceChatTheirPlayButton",
-        "faceChatTheirStatus",
-        "faceChatInstruction",
-        "faceChatConsentButton",
-        "faceChatRecordButton",
-        "faceChatDeclineButton",
-        "faceChatRestartButton",
 
         // Message selection
         "messageSelectionBar",
@@ -2192,7 +2056,6 @@ async function loadConversationsFromServer() {
                 unreadCount: Number(item.unreadCount) || 0,
                 createdAt: item.lastMessageAt || new Date().toISOString(),
                 updatedAt: item.lastMessageAt || new Date().toISOString(),
-                faceChat: item.faceChat || { required: false, status: "not_required" }
             };
         });
 
@@ -2228,6 +2091,9 @@ function setAuthMode(mode) {
 
     const registerForm = document.getElementById("registerForm");
     const loginForm = document.getElementById("loginForm");
+    const loginOtpForm = document.getElementById("loginOtpForm");
+
+    if (loginOtpForm) loginOtpForm.hidden = true;
     const forgotForm = document.getElementById("forgotPasswordForm");
     const switchArea = document.querySelector(".auth-switch");
 
@@ -2242,8 +2108,8 @@ function setAuthMode(mode) {
         : "Hisobga kirish";
 
     DOM.authModalDescription.textContent = isRegister
-        ? "ChatMe hisobini yaratish uchun ma'lumotlarni kiriting."
-        : "ChatMe hisobingizga kirish uchun login va parolni kiriting.";
+        ? "Sovchilar hisobini yaratish uchun ma'lumotlarni kiriting."
+        : "Sovchilar hisobingizga kirish uchun login va parolni kiriting.";
 
     DOM.authSwitchText.textContent = isRegister
         ? "Hisobingiz bormi?"
@@ -2283,7 +2149,25 @@ function updateAuthInterface() {
         DOM.myAvatar.src = APP_CONFIG.defaultAvatar;
         DOM.myAvatar.alt = "Mening profilim";
     }
+
+    if (DOM.diamondBalance) {
+        DOM.diamondBalance.hidden = !loggedIn;
+    }
+
+    if (DOM.diamondBalanceValue) {
+        DOM.diamondBalanceValue.textContent =
+            Math.max(0, state.walletBalance).toLocaleString("uz-UZ");
+    }
 }
+
+// Live Rooms xarididan keyin asosiy sahifadagi balansni yangilash.
+window.chatMeUpdateWalletBalance = function(balance) {
+    if (!Number.isFinite(balance) || balance < 0 || !Number.isSafeInteger(balance * 2)) return false;
+
+    state.walletBalance = balance;
+    updateAuthInterface();
+    return true;
+};
 
 
 /* =========================================================
@@ -2469,6 +2353,7 @@ async function handleRegister(event) {
         if (result.user) {
             state.currentUser = normalizeUserResponse(result.user);
             state.isAuthenticated = true;
+            await loadWallet();
         } else {
             await restoreSession();
         }
@@ -2493,7 +2378,7 @@ async function handleRegister(event) {
         document.getElementById("registerAvatarPreview").src =
             "https://placehold.co/120x120/e9e5ff/7357f5?text=+";
 
-        showNotification("ChatMe hisobingiz muvaffaqiyatli yaratildi!");
+        showNotification("Sovchilar hisobingiz muvaffaqiyatli yaratildi!");
 
         initializeSocketConnection();
         initializePushNotifications();
@@ -2638,11 +2523,61 @@ async function handlePasswordReset(event) {
    10. LOGIN
 ========================================================= */
 
+let pendingLoginChallengeToken = "";
+
+async function completeLoginAfterAuthentication() {
+    await restoreSession();
+
+    if (!state.isAuthenticated) {
+        throw new Error("Sessiyani tiklab bo'lmadi. Qayta urinib ko'ring.");
+    }
+
+    pendingLoginChallengeToken = "";
+
+    updateAuthInterface();
+    closeAuthModal();
+
+    DOM.loginForm?.reset();
+    DOM.loginOtpForm?.reset();
+
+    showNotification("Hisobingizga muvaffaqiyatli kirdingiz!");
+
+    initializeSocketConnection();
+    initializePushNotifications();
+    await loadUsersFromServer();
+}
+
+function showLoginOtpForm(challengeToken) {
+    if (!challengeToken) {
+        throw new Error("Tasdiqlash so'rovi tokeni topilmadi.");
+    }
+
+    if (!DOM.loginOtpForm || !DOM.loginForm) {
+        throw new Error("Tasdiqlash oynasi HTML'da topilmadi.");
+    }
+
+    pendingLoginChallengeToken = challengeToken;
+
+    DOM.loginForm.hidden = true;
+    DOM.loginOtpForm.hidden = false;
+
+    const switchArea = document.querySelector(".auth-switch");
+    if (switchArea) switchArea.hidden = true;
+
+    DOM.authModalTitle.textContent = "Qurilmani tasdiqlash";
+    DOM.authModalDescription.textContent =
+        "Telegram orqali yuborilgan 6 xonali kodni kiriting.";
+
+    if (DOM.loginOtpCode) {
+        DOM.loginOtpCode.value = "";
+        DOM.loginOtpCode.focus();
+    }
+}
+
 async function handleLogin(event) {
     event.preventDefault();
 
     const formData = new FormData(DOM.loginForm);
-
     const username = String(formData.get("username") || "").trim();
     const password = String(formData.get("password") || "");
 
@@ -2658,31 +2593,23 @@ async function handleLogin(event) {
     setButtonLoading(submitButton, true, "Kirilmoqda...");
 
     try {
-        await apiRequest(APP_CONFIG.endpoints.login, {
+        const result = await apiRequest(APP_CONFIG.endpoints.login, {
             method: "POST",
             body: { username, password }
         });
 
-        await restoreSession();
-
-        if (!state.isAuthenticated) {
-            throw new Error("Sessiyani tiklab bo'lmadi. Qayta urinib ko'ring.");
+        if (result.requiresVerification) {
+            showLoginOtpForm(result.challengeToken);
+            showNotification(
+                "Telegram hisobingizga tasdiqlash kodi yuborildi."
+            );
+            return;
         }
 
-      updateAuthInterface();
-closeAuthModal();
-DOM.loginForm.reset();
-
-showNotification("Hisobingizga muvaffaqiyatli kirdingiz!");
-
-initializeSocketConnection();
-initializePushNotifications();
-await loadUsersFromServer();
-
+        await completeLoginAfterAuthentication();
 
     } catch (error) {
         console.error("Login error:", error);
-
         showNotification(
             error.message || "Login yoki parol noto'g'ri.",
             "error"
@@ -2692,17 +2619,133 @@ await loadUsersFromServer();
     }
 }
 
+async function handleLoginOtpVerification(event) {
+    event.preventDefault();
 
-/* =========================================================
-   11. RESTORE SESSION
-========================================================= */
+    const code = String(DOM.loginOtpCode?.value || "").trim();
 
+    if (!pendingLoginChallengeToken) {
+        showNotification("Qayta login qilishingiz kerak.", "error");
+        return;
+    }
+
+    if (!/^\d{6}$/.test(code)) {
+        showNotification("6 xonali kodni to'g'ri kiriting.", "error");
+        return;
+    }
+
+    const button = document.getElementById("loginOtpVerifyButton");
+    setButtonLoading(button, true, "Tekshirilmoqda...");
+
+    try {
+        await apiRequest(APP_CONFIG.endpoints.loginVerify, {
+            method: "POST",
+            body: {
+                challengeToken: pendingLoginChallengeToken,
+                code
+            }
+        });
+
+        await completeLoginAfterAuthentication();
+
+    } catch (error) {
+        console.error("Login OTP error:", error);
+        showNotification(
+            error.message || "Tasdiqlash kodi noto'g'ri.",
+            "error"
+        );
+    } finally {
+        setButtonLoading(button, false);
+    }
+}
+
+async function handleLoginOtpResend() {
+    if (!pendingLoginChallengeToken) {
+        showNotification("Qayta login qilishingiz kerak.", "error");
+        return;
+    }
+
+    const button = document.getElementById("loginOtpResendButton");
+    setButtonLoading(button, true, "Yuborilmoqda...");
+
+    try {
+        const result = await apiRequest(APP_CONFIG.endpoints.loginResend, {
+            method: "POST",
+            body: {
+                challengeToken: pendingLoginChallengeToken
+            }
+        });
+
+        if (DOM.loginOtpCode) DOM.loginOtpCode.value = "";
+
+        showNotification(
+            result.message || "Yangi kod Telegram hisobingizga yuborildi."
+        );
+
+    } catch (error) {
+        console.error("OTP resend error:", error);
+        showNotification(
+            error.message || "Kodni qayta yuborib bo'lmadi.",
+            "error"
+        );
+    } finally {
+        setButtonLoading(button, false);
+    }
+}
+
+function returnToLoginForm() {
+    pendingLoginChallengeToken = "";
+
+    if (DOM.loginOtpForm) {
+        DOM.loginOtpForm.hidden = true;
+        DOM.loginOtpForm.reset();
+    }
+
+    DOM.loginForm.hidden = false;
+
+    const switchArea = document.querySelector(".auth-switch");
+    if (switchArea) switchArea.hidden = false;
+
+    DOM.authModalTitle.textContent = "Hisobga kirish";
+    DOM.authModalDescription.textContent =
+        "Sovchilar hisobingizga kirish uchun login va parolni kiriting.";
+}
+
+
+async function loadWallet() {
+    if (!state.isAuthenticated || !state.currentUser) {
+        state.walletBalance = 0;
+        updateAuthInterface();
+        return 0;
+    }
+
+    try {
+        const result = await apiRequest(APP_CONFIG.endpoints.wallet);
+        const balance = result?.wallet?.balance;
+        const scaledBalance = Math.round(balance * 10);
+        if (
+            !Number.isFinite(balance) ||
+            balance < 0 ||
+            !Number.isSafeInteger(scaledBalance) ||
+            Math.abs(balance * 10 - scaledBalance) > 1e-8
+        ) {
+            throw new Error("Wallet balansi noto'g'ri formatda");
+        }
+        state.walletBalance = balance;
+        updateAuthInterface();
+        return balance;
+    } catch (error) {
+        console.warn("Wallet yuklash xatosi:", error.message);
+        return state.walletBalance;
+    }
+}
 async function restoreSession() {
     try {
         const result = await apiRequest(APP_CONFIG.endpoints.me);
 
         state.currentUser = normalizeUserResponse(result);
         state.isAuthenticated = true;
+        await loadWallet();
 
         updateAuthInterface();
 
@@ -2715,6 +2758,7 @@ async function restoreSession() {
 
         state.currentUser = null;
         state.isAuthenticated = false;
+        state.walletBalance = 0;
 
         updateAuthInterface();
 
@@ -2744,6 +2788,7 @@ async function handleLogout() {
     }
 
     state.currentUser = null;
+    state.walletBalance = 0;
 state.isAuthenticated = false;
 state.selectedUserId = null;
 state.users = [];
@@ -3339,328 +3384,6 @@ async function unblockUser(userId) {
 ========================================================= */
 
 
-function clearFaceChatVideoElements() {
-    for (const element of [
-        DOM.faceChatMyVideo,
-        DOM.faceChatTheirVideo
-    ]) {
-        if (!element) continue;
-
-        element.pause();
-        element.onended = null;
-        element.ontimeupdate = null;
-        element.onloadeddata = null;
-        element.onplay = null;
-        element.onpause = null;
-        element.removeAttribute("src");
-        element.load();
-        element.hidden = true;
-        element.dataset.faceChatOwner = "";
-
-        const playButton = document.getElementById(
-            element.id === "faceChatMyVideo"
-                ? "faceChatMyPlayButton"
-                : "faceChatTheirPlayButton"
-        );
-        if (playButton) playButton.hidden = true;
-    }
-}
-
-async function refreshFaceChatPanel(userId) {
-    if (!state.isAuthenticated || !state.currentUser) {
-        DOM.faceChatStage.hidden = true;
-        DOM.messagesContainer.hidden = false;
-        DOM.messageComposer.hidden = false;
-        return;
-    }
-
-    try {
-        const conversation = await ensureServerConversation(userId);
-
-        // FACE-TO-CHAT: ochilgan suhbatdagi video bildirishnomasini o'qilgan deb belgilash
-        if (String(state.selectedUserId) === String(userId)) {
-            await apiRequest(
-                `/api/conversations/${encodeURIComponent(conversation.serverId)}/read`,
-                { method: "PATCH" }
-            );
-
-            if (String(state.selectedUserId) === String(userId)) {
-                const localConversation = getConversation(userId);
-                if (localConversation) localConversation.unreadCount = 0;
-                renderChats();
-            }
-        }
-
-        const result = await apiRequest(
-            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/status`
-        );
-
-        if (String(state.selectedUserId) !== String(userId)) return;
-
-        const faceChat = result.faceChat;
-
-        if (!faceChat) {
-            throw new Error("Face-to-Chat holati serverdan olinmadi.");
-        }
-
-        conversation.faceChat = {
-            required: true,
-            status: faceChat.status
-        };
-
-        if (faceChat.status === "unlocked") {
-            clearFaceChatVideoElements();
-
-            DOM.faceChatStage.hidden = true;
-            DOM.messagesContainer.hidden = false;
-            DOM.messageComposer.hidden = false;
-
-            await loadServerMessages(userId);
-            return;
-        }
-
-        DOM.messagesContainer.hidden = true;
-        DOM.messageComposer.hidden = true;
-        DOM.faceChatStage.hidden = false;
-
-        const currentId = String(state.currentUser.id);
-        const otherId = String(userId);
-
-        const expiry = faceChat.expiresAt
-            ? new Date(faceChat.expiresAt)
-            : null;
-
-        DOM.faceChatExpiry.textContent = expiry && !Number.isNaN(expiry.getTime())
-            ? "Taklif muddati: " + expiry.toLocaleString("uz-UZ")
-            : "";
-
-        const isPending = faceChat.status === "pending";
-        const canRestart = ["expired", "declined"].includes(faceChat.status);
-
-        DOM.faceChatRestartButton.hidden = !canRestart;
-        DOM.faceChatRestartButton.disabled = !canRestart;
-
-        DOM.faceChatRecordButton.disabled =
-            !isPending || faceChat.mine.videoUploaded;
-
-        DOM.faceChatDeclineButton.hidden = !(
-            isPending && faceChat.mine.videoUploaded
-        );
-        DOM.faceChatDeclineButton.disabled = !(
-            isPending && faceChat.mine.videoUploaded
-        );
-
-        const canApprove = Boolean(faceChat.isInitiator);
-
-        DOM.faceChatConsentButton.hidden = !canApprove;
-        DOM.faceChatConsentButton.disabled = !(
-            isPending &&
-            canApprove &&
-            faceChat.mine.videoUploaded &&
-            faceChat.theirs.videoUploaded &&
-            faceChat.mine.viewedTheirVideo
-        );
-
-        if (faceChat.status === "expired") {
-            DOM.faceChatInstruction.textContent =
-                "Tanishuv taklifining 24 soatlik muddati tugadi.";
-        } else if (faceChat.status === "declined") {
-            DOM.faceChatInstruction.textContent =
-                "Bu tanishuv taklifi rad etilgan.";
-        } else if (faceChat.status !== "pending") {
-            DOM.faceChatInstruction.textContent =
-                "Tanishuv hozircha davom ettirilmaydi.";
-        } else if (!faceChat.mine.videoUploaded) {
-            DOM.faceChatInstruction.textContent =
-                "Tanishuvni boshlash uchun avval o'z video salomingizni yuboring.";
-        } else if (!faceChat.theirs.videoUploaded) {
-            DOM.faceChatInstruction.textContent =
-                "Videongiz yuborildi. Endi suhbatdoshingiz videosini kuting.";
-        } else if (!faceChat.isInitiator) {
-            DOM.faceChatInstruction.textContent =
-                "Videongiz yuborildi. Tanishuvni boshlash qarorini birinchi video yuborgan foydalanuvchi beradi.";
-        } else if (!faceChat.mine.viewedTheirVideo) {
-            DOM.faceChatInstruction.textContent =
-                "Suhbatdoshingiz videosini tomosha qiling. Keyin tanishuvni boshlashga qaror qilishingiz mumkin.";
-        } else {
-            DOM.faceChatInstruction.textContent =
-                "Ikkala video ham tayyor. Tanishuvni boshlash uchun tugmani bosing.";
-        }
-
-        DOM.faceChatMyStatus.textContent = faceChat.mine.videoUploaded
-            ? "Videongiz yuborilgan"
-            : "Video yuborilmagan";
-
-        DOM.faceChatTheirStatus.textContent = faceChat.theirs.videoUploaded
-            ? (faceChat.theirs.viewedTheirVideo
-                ? "Suhbatdoshingiz sizning videongizni ko'rgan"
-                : "Video yuborilgan")
-            : "Video kutilmoqda";
-
-        async function loadPrivateVideo(element, ownerId, uploaded, statusElement, emptyText, isOther) {
-            if (!isPending) {
-                element.pause();
-                element.removeAttribute("src");
-                element.load();
-                element.hidden = true;
-                element.dataset.faceChatOwner = "";
-                statusElement.textContent = faceChat.status === "expired"
-                    ? "Taklif muddati tugagan"
-                    : faceChat.status === "declined"
-                        ? "Taklif rad etilgan"
-                        : emptyText;
-                return;
-            }
-
-            if (!uploaded) {
-                element.pause();
-                element.removeAttribute("src");
-                element.load();
-                element.hidden = true;
-                element.dataset.faceChatOwner = "";
-                statusElement.textContent = emptyText;
-                return;
-            }
-
-            if (
-                element.dataset.faceChatOwner === ownerId &&
-                element.src &&
-                !element.paused
-            ) {
-                return;
-            }
-
-            try {
-                const videoResult = await apiRequest(
-                    `/api/face-chat/${encodeURIComponent(conversation.serverId)}/video/${encodeURIComponent(ownerId)}`
-                );
-
-                if (String(state.selectedUserId) !== String(userId)) return;
-
-                if (!videoResult.videoUrl) {
-                    throw new Error("Video havolasi topilmadi.");
-                }
-
-                element.autoplay = false;
-                element.loop = false;
-                element.muted = false;
-                element.volume = 1;
-                element.controls = false;
-                element.playsInline = true;
-                element.preload = "auto";
-
-                element.crossOrigin = "anonymous";
-                element.src = videoResult.videoUrl;
-                element.dataset.faceChatOwner = ownerId;
-                element.hidden = false;
-
-                const playButton = document.getElementById(
-                    element.id === "faceChatMyVideo"
-                        ? "faceChatMyPlayButton"
-                        : "faceChatTheirPlayButton"
-                );
-
-                if (playButton) playButton.hidden = false;
-                statusElement.textContent = "Ko'rish uchun Play tugmasini bosing";
-
-                // Video birinchi kadrini poster sifatida tayyorlash.
-                element.onloadeddata = () => {
-                    try {
-                        const canvas = document.createElement("canvas");
-                        canvas.width = element.videoWidth;
-                        canvas.height = element.videoHeight;
-
-                        const context = canvas.getContext("2d");
-                        if (!context || !canvas.width || !canvas.height) return;
-
-                        context.drawImage(element, 0, 0, canvas.width, canvas.height);
-                        element.poster = canvas.toDataURL("image/jpeg", 0.82);
-                    } catch (error) {
-                        console.warn("Video posterini tayyorlab bo'lmadi:", error);
-                    }
-                };
-
-                element.onplay = async () => {
-                    if (playButton) playButton.hidden = true;
-
-                    if (!isOther || element.dataset.faceChatViewed === "true") {
-                        return;
-                    }
-
-                    element.dataset.faceChatViewed = "true";
-
-                    try {
-                        await apiRequest(
-                            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/viewed`,
-                            { method: "POST", body: {} }
-                        );
-
-                        await refreshFaceChatPanel(userId);
-                    } catch (error) {
-                        element.dataset.faceChatViewed = "false";
-                        console.error("Video ko'rilganini qayd etish xatosi:", error);
-                    }
-                };
-
-                element.onpause = () => {
-                    if (playButton && !element.ended) {
-                        playButton.hidden = false;
-                    }
-                };
-
-                element.onended = () => {
-                    element.currentTime = 0;
-                    if (playButton) playButton.hidden = false;
-                };
-
-                // Video faqat foydalanuvchi Play tugmasini bosganda boshlanadi.
-            } catch (error) {
-                console.error("Face-to-Chat video olish xatosi:", error);
-                statusElement.textContent = "Videoni yuklab bo'lmadi. Qayta urinib ko'ring.";
-            }
-        }
-
-        await Promise.all([
-            loadPrivateVideo(
-                DOM.faceChatMyVideo,
-                currentId,
-                faceChat.mine.videoUploaded,
-                DOM.faceChatMyStatus,
-                "Video yuborilmagan",
-                false
-            ),
-            loadPrivateVideo(
-                DOM.faceChatTheirVideo,
-                otherId,
-                faceChat.theirs.videoUploaded,
-                DOM.faceChatTheirStatus,
-                "Suhbatdoshingiz videosi kutilmoqda",
-                true
-            )
-        ]);
-
-    } catch (error) {
-        if (error.status === 404) {
-            DOM.faceChatStage.hidden = true;
-            DOM.messagesContainer.hidden = false;
-            DOM.messageComposer.hidden = false;
-            await loadServerMessages(userId);
-            return;
-        }
-
-        console.error("Face-to-Chat holatini olish xatosi:", error);
-
-        if (String(state.selectedUserId) === String(userId)) {
-            DOM.faceChatStage.hidden = false;
-            DOM.messagesContainer.hidden = true;
-            DOM.messageComposer.hidden = true;
-            DOM.faceChatInstruction.textContent =
-                "Tanishuv holatini serverdan olib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.";
-        }
-    }
-}
-
-
 function isProfileComplete(user) {
     const age = Number(user?.age);
 
@@ -3714,10 +3437,8 @@ function openChat(userId) {
     DOM.welcomeScreen.hidden = true;
     DOM.chatHeader.hidden = false;
 
-    // Face-to-Chat tekshirilguncha oddiy chat yopiq turadi.
-    DOM.faceChatStage.hidden = true;
-    DOM.messagesContainer.hidden = state.isAuthenticated;
-    DOM.messageComposer.hidden = state.isAuthenticated;
+    DOM.messagesContainer.hidden = false;
+    DOM.messageComposer.hidden = false;
 
     DOM.chatUserName.textContent = `${user.name}, ${user.age}`;
     DOM.chatUserAvatar.src = user.avatar || APP_CONFIG.defaultAvatar;
@@ -3730,14 +3451,6 @@ function openChat(userId) {
     DOM.profileContent.hidden = false;
 
    renderMessages();
-
-if (state.isAuthenticated) {
-    refreshFaceChatPanel(userId);
-} else {
-    DOM.faceChatStage.hidden = true;
-    DOM.messagesContainer.hidden = false;
-    DOM.messageComposer.hidden = false;
-}
     renderProfile(user);
     renderPeople();
     renderChats();
@@ -4973,6 +4686,18 @@ function bindAuthEvents() {
 
     DOM.loginForm?.addEventListener("submit", handleLogin);
 
+    DOM.loginOtpForm?.addEventListener("submit", handleLoginOtpVerification);
+    document.getElementById("loginOtpResendButton")
+        ?.addEventListener("click", handleLoginOtpResend);
+    document.getElementById("loginOtpBackButton")
+        ?.addEventListener("click", returnToLoginForm);
+
+    DOM.loginOtpCode?.addEventListener("input", () => {
+        DOM.loginOtpCode.value = DOM.loginOtpCode.value
+            .replace(/\D/g, "")
+            .slice(0, 6);
+    });
+
     [DOM.registerForm, DOM.loginForm, document.getElementById("forgotPasswordForm")].forEach(form => {
         form?.addEventListener("click", event => {
             const toggle = event.target.closest("[data-password-toggle]");
@@ -5004,591 +4729,189 @@ function bindAuthEvents() {
 
 
 
-// =====================================================
-// FACE-TO-CHAT — LOCAL VIDEO GREETING
-// =====================================================
 
-let faceVideoStream = null;
-let faceVideoRecorder = null;
-let faceVideoChunks = [];
-let faceVideoBlob = null;
-let faceVideoUrl = null;
-let faceVideoTimerInterval = null;
-let faceVideoStartedAt = 0;
-let faceVideoSession = 0;
-
-function faceVideoSetStatus(message) {
-    if (DOM.faceVideoStatus) {
-        DOM.faceVideoStatus.textContent = message;
+function closeDeviceManagement() {
+    if (DOM.deviceManagementModal) {
+        DOM.deviceManagementModal.hidden = true;
     }
 }
 
-function faceVideoStopTracks() {
-    if (faceVideoStream) {
-        faceVideoStream.getTracks().forEach(track => track.stop());
-        faceVideoStream = null;
-    }
-
-    if (DOM.faceVideoLive) {
-        DOM.faceVideoLive.srcObject = null;
-    }
-}
-
-function faceVideoClearTimer() {
-    if (faceVideoTimerInterval) {
-        clearInterval(faceVideoTimerInterval);
-        faceVideoTimerInterval = null;
-    }
-}
-
-function faceVideoFormatTime(seconds) {
-    const value = Math.max(0, Math.floor(seconds));
-    return "00:" + String(value).padStart(2, "0");
-}
-
-function faceVideoUpdateTimer() {
-    const elapsed = (Date.now() - faceVideoStartedAt) / 1000;
-
-    if (DOM.faceVideoTimer) {
-        DOM.faceVideoTimer.textContent =
-            faceVideoFormatTime(Math.min(elapsed, 3)) + " / 00:03";
-    }
-
-    if (elapsed >= 3) {
-        faceVideoFinishRecording(true);
-    }
-}
-
-function faceVideoResetPreview() {
-    if (faceVideoUrl) {
-        URL.revokeObjectURL(faceVideoUrl);
-        faceVideoUrl = null;
-    }
-
-    faceVideoBlob = null;
-    faceVideoChunks = [];
-
-    if (DOM.faceVideoPreview) {
-        DOM.faceVideoPreview.pause();
-        DOM.faceVideoPreview.removeAttribute("src");
-        DOM.faceVideoPreview.load();
-        DOM.faceVideoPreview.hidden = true;
-    }
-
-    if (DOM.faceVideoLive) {
-        DOM.faceVideoLive.hidden = false;
-    }
-
-    if (DOM.faceVideoPlaceholder) {
-        DOM.faceVideoPlaceholder.hidden = false;
-    }
-
-    if (DOM.faceVideoStartButton) {
-        DOM.faceVideoStartButton.hidden = true;
-        DOM.faceVideoStartButton.disabled = false;
-    }
-
-    if (DOM.faceVideoStopButton) {
-        DOM.faceVideoStopButton.disabled = true;
-    }
-
-    if (DOM.faceVideoRetakeButton) {
-        DOM.faceVideoRetakeButton.hidden = true;
-    }
-
-    if (DOM.faceVideoConfirmButton) {
-        DOM.faceVideoConfirmButton.disabled = true;
-    }
-
-    if (DOM.faceVideoTimer) {
-        DOM.faceVideoTimer.textContent = "00:00 / 00:05";
-    }
-}
-
-function faceVideoOpenModal() {
-    if (!state.selectedUserId) {
-        showNotification("Avval suhbatdoshni tanlang.", "error");
+async function openDeviceManagement() {
+    if (!state.isAuthenticated) {
+        showNotification("Qurilmalarni ko'rish uchun hisobga kiring.", "error");
         return;
     }
 
-    faceVideoSession++;
-    faceVideoClearTimer();
-    faceVideoStopTracks();
-
-    if (faceVideoRecorder && faceVideoRecorder.state !== "inactive") {
-        try {
-            faceVideoRecorder.stop();
-        } catch (error) {}
-    }
-
-    faceVideoRecorder = null;
-    faceVideoResetPreview();
-
-    DOM.faceVideoModal.hidden = false;
-    faceVideoSetStatus("Kamera ochilmoqda. Video avtomatik yoziladi...");
-    faceVideoStartRecording();
+    DOM.deviceManagementModal.hidden = false;
+    await loadDevices();
 }
 
-function faceVideoCloseModal() {
-    faceVideoSession++;
-    faceVideoClearTimer();
+function createDeviceElement(device) {
+    const card = document.createElement("article");
+    card.className = "device-card";
 
-    const recorder = faceVideoRecorder;
-    faceVideoRecorder = null;
+    const heading = document.createElement("div");
+    heading.className = "device-card-heading";
 
-    if (recorder && recorder.state !== "inactive") {
-        try {
-            recorder.stop();
-        } catch (error) {}
+    const identity = document.createElement("div");
+    identity.className = "device-card-identity";
+
+    const icon = document.createElement("span");
+    icon.className = "device-card-icon";
+    icon.innerHTML = '<i class="fa-solid fa-desktop"></i>';
+
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "device-card-title-wrap";
+
+    const title = document.createElement("strong");
+    title.className = "device-card-title";
+    title.textContent = device.label || "Noma'lum qurilma";
+
+    const status = document.createElement("span");
+    status.className = "device-status";
+
+    if (device.isCurrent) {
+        status.classList.add("current");
+        status.textContent = "Joriy qurilma";
+    } else if (device.revokedAt) {
+        status.classList.add("revoked");
+        status.textContent = "Hisobdan chiqarilgan";
+    } else if (device.isActive) {
+        status.classList.add("active");
+        status.textContent = "Faol sessiya";
+    } else {
+        status.classList.add("inactive");
+        status.textContent = "Faol emas";
     }
 
-    faceVideoStopTracks();
-    faceVideoResetPreview();
+    titleWrap.append(title, status);
+    identity.append(icon, titleWrap);
+    heading.append(identity);
 
-    if (DOM.faceVideoModal) {
-        DOM.faceVideoModal.hidden = true;
+    const details = document.createElement("div");
+    details.className = "device-card-details";
+
+    if (device.userAgent) {
+        const browser = document.createElement("p");
+        browser.textContent = device.userAgent;
+        details.append(browser);
     }
+
+    const lastSeen = document.createElement("p");
+
+    if (device.lastSeenAt) {
+        const date = new Date(device.lastSeenAt);
+        lastSeen.textContent = Number.isNaN(date.getTime())
+            ? "Oxirgi faollik vaqti noma'lum"
+            : "Oxirgi faollik: " + formatDate(date) + " " + formatTime(date);
+    } else {
+        lastSeen.textContent = "Oxirgi faollik vaqti noma'lum";
+    }
+
+    details.append(lastSeen);
+    card.append(heading, details);
+
+    if (!device.isCurrent && !device.revokedAt) {
+        const actions = document.createElement("div");
+        actions.className = "device-card-actions";
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "device-revoke-button";
+        button.dataset.revokeDeviceId = device.id;
+        button.textContent = "Bu qurilmadan chiqish";
+
+        actions.append(button);
+        card.append(actions);
+    }
+
+    return card;
 }
 
-async function faceVideoStartRecording() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-        faceVideoSetStatus("Kamera ishlashi uchun HTTPS yoki localhost kerak.");
-        return;
-    }
+async function loadDevices() {
+    if (!DOM.deviceList) return;
 
-    if (typeof MediaRecorder === "undefined") {
-        faceVideoSetStatus("Bu brauzer video yozishni qo‘llab-quvvatlamaydi.");
-        return;
-    }
+    DOM.deviceList.replaceChildren();
 
-    const session = ++faceVideoSession;
+    const loading = document.createElement("p");
+    loading.className = "device-list-message";
+    loading.textContent = "Qurilmalar yuklanmoqda...";
+    DOM.deviceList.append(loading);
 
     try {
-        faceVideoSetStatus("Kamera ochilmoqda...");
+        const result = await apiRequest(APP_CONFIG.endpoints.devices);
+        const devices = (Array.isArray(result.devices) ? result.devices : []).filter(device => !device.revokedAt);
 
-        faceVideoStream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
-            video: {
-                facingMode: "user",
-                width: { ideal: 640 },
-                height: { ideal: 640 },
-                frameRate: { ideal: 24, max: 30 }
-            }
-        });
+        DOM.deviceList.replaceChildren();
 
-        if (session !== faceVideoSession) {
-            faceVideoStopTracks();
+        if (!devices.length) {
+            const empty = document.createElement("p");
+            empty.className = "device-list-message";
+            empty.textContent = "Qurilmalar topilmadi.";
+            DOM.deviceList.append(empty);
             return;
         }
 
-        DOM.faceVideoLive.srcObject = faceVideoStream;
-        DOM.faceVideoLive.hidden = false;
-        DOM.faceVideoPlaceholder.hidden = true;
-        DOM.faceVideoPreview.hidden = true;
-
-        await DOM.faceVideoLive.play();
-
-        let mimeType = "";
-
-        const mimeOptions = [
-            "video/webm;codecs=vp8,opus",
-            "video/webm;codecs=vp9,opus",
-            "video/webm"
-        ];
-
-        for (const type of mimeOptions) {
-            if (MediaRecorder.isTypeSupported(type)) {
-                mimeType = type;
-                break;
-            }
-        }
-
-        faceVideoRecorder = mimeType
-            ? new MediaRecorder(faceVideoStream, { mimeType })
-            : new MediaRecorder(faceVideoStream);
-
-        faceVideoChunks = [];
-        faceVideoStartedAt = Date.now();
-
-        const recorder = faceVideoRecorder;
-
-        recorder.ondataavailable = event => {
-            if (event.data && event.data.size > 0) {
-                faceVideoChunks.push(event.data);
-            }
-        };
-
-        recorder.onerror = () => {
-            faceVideoSetStatus("Video yozishda xatolik yuz berdi.");
-            faceVideoClearTimer();
-            faceVideoStopTracks();
-
-            if (DOM.faceVideoStartButton) {
-                DOM.faceVideoStartButton.disabled = false;
-            }
-
-            if (DOM.faceVideoStopButton) {
-                DOM.faceVideoStopButton.disabled = true;
-            }
-        };
-
-        recorder.onstop = () => {
-            if (session !== faceVideoSession) return;
-
-            faceVideoClearTimer();
-            faceVideoStopTracks();
-
-            faceVideoBlob = new Blob(faceVideoChunks, {
-                type: recorder.mimeType || "video/webm"
-            });
-
-            faceVideoRecorder = null;
-
-            if (!faceVideoBlob.size) {
-                faceVideoSetStatus("Video yozilmadi. Qayta urinib ko‘ring.");
-                return;
-            }
-
-            faceVideoUrl = URL.createObjectURL(faceVideoBlob);
-
-            DOM.faceVideoPreview.src = faceVideoUrl;
-            DOM.faceVideoPreview.hidden = false;
-            DOM.faceVideoLive.hidden = true;
-            DOM.faceVideoPlaceholder.hidden = true;
-
-            DOM.faceVideoStartButton.hidden = true;
-            DOM.faceVideoStopButton.disabled = true;
-            DOM.faceVideoRetakeButton.hidden = false;
-            DOM.faceVideoConfirmButton.disabled = false;
-
-            faceVideoSetStatus("Video tayyor. Ko‘rib chiqing yoki qayta yozing.");
-        };
-
-        recorder.start(250);
-
-        DOM.faceVideoStartButton.disabled = true;
-        DOM.faceVideoStopButton.disabled = false;
-
-        faceVideoSetStatus("Video yozilmoqda... Maksimal 3 soniya.");
-
-        faceVideoTimerInterval = setInterval(faceVideoUpdateTimer, 200);
-
-    } catch (error) {
-        faceVideoStopTracks();
-
-        if (session === faceVideoSession) {
-            faceVideoSetStatus(
-                "Kameraga ruxsat berilmadi yoki kamera ochilmadi. Ruxsatlarni tekshiring."
-            );
-
-            DOM.faceVideoStartButton.disabled = false;
-            DOM.faceVideoStopButton.disabled = true;
-        }
-
-        console.error("Face-to-Chat kamera xatosi:", error);
-    }
-}
-
-function faceVideoFinishRecording(force = false) {
-    if (!faceVideoRecorder || faceVideoRecorder.state === "inactive") {
-        return;
-    }
-
-    const elapsed = (Date.now() - faceVideoStartedAt) / 1000;
-
-    faceVideoClearTimer();
-
-    if (DOM.faceVideoStopButton) {
-        DOM.faceVideoStopButton.disabled = true;
-    }
-
-    faceVideoSetStatus("Video tayyorlanmoqda...");
-
-    try {
-        faceVideoRecorder.stop();
-    } catch (error) {
-        console.error("Video to‘xtatish xatosi:", error);
-        faceVideoSetStatus("Videoni to‘xtatishda xatolik yuz berdi.");
-    }
-}
-
-function faceVideoRetake() {
-    faceVideoSession++;
-    faceVideoClearTimer();
-
-    const oldRecorder = faceVideoRecorder;
-    faceVideoRecorder = null;
-
-    if (oldRecorder && oldRecorder.state !== "inactive") {
-        try {
-            oldRecorder.stop();
-        } catch (error) {}
-    }
-
-    faceVideoStopTracks();
-    faceVideoResetPreview();
-
-    faceVideoSetStatus("Qayta video yozilmoqda...");
-    faceVideoStartRecording();
-}
-
-async function faceVideoConfirm() {
-    if (!faceVideoBlob || !faceVideoBlob.size) {
-        faceVideoSetStatus("Avval video yozing.");
-        return;
-    }
-
-    if (!state.isAuthenticated || !state.currentUser) {
-        faceVideoSetStatus("Avval hisobingizga kiring.");
-        return;
-    }
-
-    if (faceVideoBlob.size > 15 * 1024 * 1024) {
-        faceVideoSetStatus("Video hajmi 15 MB dan oshmasligi kerak.");
-        return;
-    }
-
-    const targetUserId = String(state.selectedUserId || "");
-
-    if (!targetUserId) {
-        faceVideoSetStatus("Avval suhbatdoshni tanlang.");
-        return;
-    }
-
-    const button = DOM.faceVideoConfirmButton;
-    if (button?.disabled) return;
-
-    if (button) button.disabled = true;
-
-    try {
-        faceVideoSetStatus("Suhbat ma'lumotlari tekshirilmoqda...");
-
-        const conversation = await ensureServerConversation(targetUserId);
-
-        if (!conversation?.serverId) {
-            throw new Error("Server suhbat ID si topilmadi.");
-        }
-
-        const contentType = String(faceVideoBlob.type || "video/webm")
-            .split(";")[0]
-            .trim()
-            .toLowerCase();
-
-        if (!["video/webm", "video/mp4"].includes(contentType)) {
-            throw new Error("Video formati qo'llab-quvvatlanmaydi.");
-        }
-
-        faceVideoSetStatus("Xavfsiz yuklash manzili olinmoqda...");
-
-        const uploadInfo = await apiRequest(
-            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/video/upload-url`,
-            {
-                method: "POST",
-                body: { contentType }
-            }
-        );
-
-        if (!uploadInfo?.uploadUrl || !uploadInfo?.headers) {
-            throw new Error("Server yuklash manzilini qaytarmadi.");
-        }
-
-        faceVideoSetStatus("Video maxfiy R2 omboriga yuklanmoqda...");
-
-        const uploadResponse = await fetch(uploadInfo.uploadUrl, {
-            method: "PUT",
-            headers: uploadInfo.headers,
-            body: faceVideoBlob
+        devices.forEach(device => {
+            DOM.deviceList.append(createDeviceElement(device));
         });
+    } catch (error) {
+        DOM.deviceList.replaceChildren();
 
-        if (!uploadResponse.ok) {
-            throw new Error("R2 yuklash xatosi: HTTP " + uploadResponse.status);
-        }
+        const message = document.createElement("p");
+        message.className = "device-list-message error";
+        message.textContent = error.message || "Qurilmalarni yuklab bo'lmadi.";
+        DOM.deviceList.append(message);
+    }
+}
 
-        faceVideoSetStatus("Video serverda tekshirilmoqda...");
+async function handleDeviceListClick(event) {
+    const button = event.target.closest("[data-revoke-device-id]");
+    if (!button) return;
 
+    const deviceId = button.dataset.revokeDeviceId;
+    if (!deviceId) return;
+
+    if (!window.confirm("Ushbu qurilmani hisobdan chiqarasizmi?")) return;
+
+    button.disabled = true;
+
+    try {
         await apiRequest(
-            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/video/confirm`,
-            {
-                method: "POST",
-                body: {}
-            }
+            APP_CONFIG.endpoints.revokeDevice + encodeURIComponent(deviceId),
+            { method: "DELETE" }
         );
 
-        faceVideoSetStatus("Video muvaffaqiyatli yuklandi va tasdiqlandi.");
-
-        await refreshFaceChatPanel(targetUserId);
-        faceVideoCloseModal();
-
-        showNotification("Video Face-to-Chat uchun muvaffaqiyatli yuborildi.");
-
-        console.log("Face-to-Chat video R2 ga yuklandi:", {
-            conversationId: conversation.serverId,
-            size: faceVideoBlob.size,
-            type: contentType
-        });
-
+        showNotification("Qurilma hisobdan chiqarildi.");
+        await loadDevices();
     } catch (error) {
-        console.error("Face-to-Chat video yuklash xatosi:", error);
-
-        faceVideoSetStatus(
-            error.message || "Video yuborishda xatolik yuz berdi."
-        );
-
-        showNotification(error.message || "Videoni yuborib bo'lmadi.");
-
-    } finally {
-        if (button) button.disabled = false;
+        button.disabled = false;
+        showNotification(error.message || "Amal bajarilmadi.", "error");
     }
 }
 
+async function handleRevokeOtherDevices() {
+    if (!window.confirm(
+        "Joriy qurilmadan tashqari barcha qurilmalarni hisobdan chiqarasizmi?"
+    )) return;
 
-
-const faceChatUnlockAnimations = new Map();
-
-async function playFaceChatUnlockAnimation(userId, conversationId) {
-    const key = String(conversationId);
-
-    if (faceChatUnlockAnimations.has(key)) {
-        return faceChatUnlockAnimations.get(key);
-    }
-
-    const conversation = getConversation(userId);
-
-    if (
-        !conversation ||
-        String(conversation.serverId) !== key ||
-        String(state.selectedUserId) !== String(userId)
-    ) {
-        return false;
-    }
-
-    const stage = DOM.faceChatStage;
-
-    if (!stage || stage.hidden) {
-        await refreshFaceChatPanel(userId);
-        return false;
-    }
-
-    const animationPromise = (async () => {
-        stage.classList.add("is-unlocking");
-
-        await new Promise(resolve => window.setTimeout(resolve, 1700));
-
-        stage.classList.remove("is-unlocking");
-
-        await refreshFaceChatPanel(userId);
-
-        showNotification(
-            "Tabriklaymiz! Maroqli suhbat! ❤️",
-            "success"
-        );
-
-        return true;
-    })();
-
-    faceChatUnlockAnimations.set(key, animationPromise);
+    DOM.revokeOtherDevicesButton.disabled = true;
 
     try {
-        return await animationPromise;
-    } finally {
-        faceChatUnlockAnimations.delete(key);
-    }
-}
-
-
-async function faceChatGiveConsent() {
-    const userId = state.selectedUserId;
-
-    if (!userId || !state.isAuthenticated) return;
-
-    try {
-        const conversation = await ensureServerConversation(userId);
-
         const result = await apiRequest(
-            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/consent`,
-            { method: "POST", body: {} }
+            APP_CONFIG.endpoints.revokeOtherDevices,
+            { method: "POST" }
         );
-
-        if (result.unlocked || result.status === "unlocked") {
-            await playFaceChatUnlockAnimation(
-                userId,
-                conversation.serverId
-            );
-        } else {
-            await refreshFaceChatPanel(userId);
-
-            showNotification(
-                "Roziligingiz yuborildi. Suhbatdoshingiz javobi kutilmoqda.",
-                "success"
-            );
-        }
-    } catch (error) {
-        console.error("Face-to-Chat rozilik xatosi:", error);
-        showNotification(
-            error.message || "Rozilik yuborilmadi.",
-            "error"
-        );
-    }
-}
-
-
-async function faceChatDecline() {
-    const userId = state.selectedUserId;
-
-    if (!userId || !state.isAuthenticated) return;
-
-    const confirmed = window.confirm(
-        "Tanishuv taklifini rad etmoqchimisiz? Yuklangan videolar o'chiriladi."
-    );
-
-    if (!confirmed) return;
-
-    try {
-        const conversation = await ensureServerConversation(userId);
-
-        await apiRequest(
-            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/decline`,
-            { method: "POST", body: {} }
-        );
-
-        await refreshFaceChatPanel(userId);
 
         showNotification(
-            "Tanishuv taklifi rad etildi.",
-            "success"
+            result.message || "Boshqa qurilmalar hisobdan chiqarildi."
         );
+
+        await loadDevices();
     } catch (error) {
-        console.error("Face-to-Chat rad etish xatosi:", error);
-        showNotification(
-            error.message || "Taklifni rad etib bo'lmadi.",
-            "error"
-        );
-    }
-}
-
-
-async function faceChatRestart() {
-    const userId = state.selectedUserId;
-    if (!userId || !state.isAuthenticated) return;
-
-    if (!window.confirm("Yangi Face-to-Chat taklifini yubormoqchimisiz? Taklif 24 soat amal qiladi.")) return;
-
-    const button = DOM.faceChatRestartButton;
-    if (button) button.disabled = true;
-
-    try {
-        const conversation = await ensureServerConversation(userId);
-        await apiRequest(
-            `/api/face-chat/${encodeURIComponent(conversation.serverId)}/restart`,
-            { method: "POST", body: {} }
-        );
-
-        await refreshFaceChatPanel(userId);
-        showNotification("Yangi Face-to-Chat taklifi yuborildi.", "success");
-    } catch (error) {
-        console.error("Face-to-Chat qayta taklif xatosi:", error);
-        showNotification(error.message || "Yangi taklif yuborilmadi.", "error");
-        if (button) button.disabled = false;
+        showNotification(error.message || "Amal bajarilmadi.", "error");
+    } finally {
+        DOM.revokeOtherDevicesButton.disabled = false;
     }
 }
 
@@ -5779,6 +5102,30 @@ document.addEventListener("click", event => {
     DOM.videoCallDeclineButton?.addEventListener("click", videoCallDeclineIncoming);
     DOM.videoCallEndButton?.addEventListener("click", () => videoCallEnd(true));
 
+    const toggleVideoLayout = () => {
+        DOM.videoCallStage?.classList.toggle("self-view-large");
+    };
+
+    DOM.videoCallLocalContainer?.addEventListener("click", toggleVideoLayout);
+    DOM.videoCallLocalContainer?.addEventListener("keydown", event => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        toggleVideoLayout();
+    });
+
+    DOM.videoCallRemoteVideo?.addEventListener("click", () => {
+        if (DOM.videoCallStage?.classList.contains("self-view-large")) {
+            toggleVideoLayout();
+        }
+    });
+
+    DOM.videoCallRemoteVideo?.addEventListener("keydown", event => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        if (!DOM.videoCallStage?.classList.contains("self-view-large")) return;
+        event.preventDefault();
+        toggleVideoLayout();
+    });
+
     DOM.videoCallCloseButton?.addEventListener("click", () => {
         if (videoCallPendingIncoming && !videoCallConversationId) {
             videoCallDeclineIncoming();
@@ -5822,46 +5169,6 @@ document.addEventListener("click", event => {
             videoCallDeclineIncoming();
         } else {
             videoCallEnd(true);
-        }
-    });
-
-    // Face-to-Chat video greeting — avvalgidek qoladi
-
-    DOM.faceChatRecordButton?.addEventListener("click", faceVideoOpenModal);
-    DOM.faceVideoCloseButton?.addEventListener("click", faceVideoCloseModal);
-    DOM.faceVideoStartButton?.addEventListener("click", faceVideoStartRecording);
-    DOM.faceVideoStopButton?.addEventListener("click", () => faceVideoFinishRecording(false));
-    DOM.faceVideoRetakeButton?.addEventListener("click", faceVideoRetake);
-    DOM.faceVideoConfirmButton?.addEventListener("click", faceVideoConfirm);
-    DOM.faceChatConsentButton?.addEventListener("click", faceChatGiveConsent);
-    DOM.faceChatDeclineButton?.addEventListener("click", faceChatDecline);
-    DOM.faceChatRestartButton?.addEventListener("click", faceChatRestart);
-
-    DOM.faceChatMyPlayButton?.addEventListener("click", async () => {
-        try {
-            DOM.faceChatMyVideo.muted = false;
-            DOM.faceChatMyVideo.volume = 1;
-            await DOM.faceChatMyVideo.play();
-        } catch (error) {
-            console.error("O'z videosini ijro etish xatosi:", error);
-            showNotification("Videoni ijro etib bo'lmadi.", "error");
-        }
-    });
-
-    DOM.faceChatTheirPlayButton?.addEventListener("click", async () => {
-        try {
-            DOM.faceChatTheirVideo.muted = false;
-            DOM.faceChatTheirVideo.volume = 1;
-            await DOM.faceChatTheirVideo.play();
-        } catch (error) {
-            console.error("Suhbatdosh videosini ijro etish xatosi:", error);
-            showNotification("Videoni ijro etib bo'lmadi.", "error");
-        }
-    });
-
-    DOM.faceVideoModal?.addEventListener("click", event => {
-        if (event.target === DOM.faceVideoModal) {
-            faceVideoCloseModal();
         }
     });
 
@@ -5935,15 +5242,25 @@ DOM.openProfilePanelButton?.addEventListener("click", () => {
     // Save profile
     DOM.editProfileForm?.addEventListener("submit", saveMyProfile);
 
-    // Settings
-    DOM.settingsButton?.addEventListener("click", () => {
-        showNotification("Sozlamalar bo'limi keyingi bosqichda yaratiladi.");
+    // Device management
+    DOM.settingsButton?.addEventListener("click", openDeviceManagement);
+
+    DOM.closeDeviceManagementModal?.addEventListener(
+        "click", closeDeviceManagement
+    );
+
+    DOM.deviceManagementModal?.addEventListener("click", event => {
+        if (event.target === DOM.deviceManagementModal) {
+            closeDeviceManagement();
+        }
     });
 
-    // Privacy
-    DOM.privacyButton?.addEventListener("click", () => {
-        showNotification("Maxfiylik sozlamalari keyingi bosqichda yaratiladi.");
-    });
+    DOM.refreshDevicesButton?.addEventListener("click", loadDevices);
+    DOM.deviceList?.addEventListener("click", handleDeviceListClick);
+    DOM.revokeOtherDevicesButton?.addEventListener(
+        "click", handleRevokeOtherDevices
+    );
+
 
     // Chat actions
     DOM.chatMoreButton?.addEventListener("click", () => {
@@ -5959,6 +5276,7 @@ DOM.openProfilePanelButton?.addEventListener("click", () => {
         if (event.key !== "Escape") return;
 
         closeAuthModal();
+        closeDeviceManagement();
         closeFilterModal();
         closeMobileProfile();
         closeMobileChat();

@@ -11,26 +11,21 @@ export function createLiveRoomsRouter({ service, requireAuth, io }) {
 
     router.use(requireAuth);
 
-    router.get("/", controller.listRooms);
-    router.post("/", controller.createRoom);
+    router.get("/catalog", controller.catalog);
+    router.get("/invitees", controller.invitees);
+    router.post("/purchase", controller.purchaseRoom);
 
-    router.get("/:roomId", controller.getRoom);
-    router.post("/:roomId/token", controller.liveKitToken);
-    router.patch("/:roomId", controller.updateRoom);
+    router.get("/", controller.listRooms);
 
     router.post("/:roomId/join", controller.joinRoom);
-    router.post(
-        "/:roomId/requests/:requestId/approve",
-        controller.approveRequest
-    );
-    router.post(
-        "/:roomId/requests/:requestId/reject",
-        controller.rejectRequest
-    );
-
+    router.post("/:roomId/join-private", controller.joinPrivateRoom);
+    router.post("/:roomId/token", controller.liveKitToken);
+    router.post("/:roomId/connection-ready", controller.connectionReady);
+    router.post("/:roomId/expire", controller.expireRoom);
+    router.post("/:roomId/connection-failed", controller.connectionFailed);
     router.post("/:roomId/leave", controller.leaveRoom);
-    router.post("/:roomId/kick/:userId", controller.kickParticipant);
-    router.post("/:roomId/end", controller.endRoom);
+
+    router.get("/:roomId", controller.getRoom);
 
     return router;
 }

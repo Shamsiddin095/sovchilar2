@@ -28,6 +28,11 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createLiveRoomsService } from "./modules/live-rooms/live-rooms.service.js";
 import { createLiveRoomsRouter } from "./modules/live-rooms/live-rooms.routes.js";
 import { attachLiveRoomSockets } from "./modules/live-rooms/live-rooms.socket.js";
+import { Wallet, WalletTransaction } from "./modules/live-rooms/wallet.model.js";
+import { PlatformRevenue } from "./modules/live-rooms/platform-revenue.model.js";
+import { RoomType, seedDefaultRoomTypes } from "./modules/live-rooms/room-type.model.js";
+import { LiveRoom } from "./modules/live-rooms/live-rooms.model.js";
+import { deleteLiveKitRoomIfExists } from "./modules/live-rooms/livekit-cleanup.js";
 
 // ES Module uchun __dirname muqobili
 const __filename = fileURLToPath(import.meta.url);
@@ -126,6 +131,19 @@ async function connectDB() {
     return dbConnectionPromise;
 }
 
+let roomCatalogSeedPromise = null;
+
+async function ensureRoomCatalog() {
+    if (!roomCatalogSeedPromise) {
+        roomCatalogSeedPromise = seedDefaultRoomTypes().catch(error => {
+            roomCatalogSeedPromise = null;
+            throw error;
+        });
+    }
+
+    return roomCatalogSeedPromise;
+}
+
 const FRONTEND_ORIGIN = [
     ...(process.env.FRONTEND_ORIGIN || "http://127.0.0.1:5000")
         .split(",")
@@ -138,8 +156,10 @@ const IS_PRODUCTION =
     process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
 
 const COOKIE_NAME = "muloq_token";
+const DEVICE_COOKIE_NAME = "chatme_device";
 const TOKEN_EXPIRES_IN = "7d";
 const COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+const DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60 * 1000;
 
 const io = new Server(server, {
     cors: {
@@ -203,6 +223,7 @@ app.use("/api", apiLimiter);
 // Faqat API so'rovlari uchun MongoDB ulanishini tekshiramiz.
 app.use("/api", (req, res, next) => {
     connectDB()
+        .then(() => ensureRoomCatalog())
         .then(() => next())
         .catch(next);
 });
@@ -306,9 +327,30 @@ function normalizeEmail(value) {
     return cleanText(value, 150).toLowerCase();
 }
 
-function createToken(userId) {
+function hashDeviceToken(token) {
+    return createHash("sha256").update(String(token)).digest("hex");
+}
+
+function getDeviceToken(req) {
+    return req.cookies?.[DEVICE_COOKIE_NAME] || null;
+}
+
+function setDeviceCookie(res, token) {
+    res.cookie(DEVICE_COOKIE_NAME, token, {
+        httpOnly: true,
+        secure: IS_PRODUCTION,
+        sameSite: IS_PRODUCTION ? "none" : "lax",
+        maxAge: DEVICE_COOKIE_MAX_AGE,
+        path: "/"
+    });
+}
+
+function createToken(userId, sessionId) {
     return jwt.sign(
-        { userId: String(userId) },
+        {
+            userId: String(userId),
+            sessionId: String(sessionId)
+        },
         JWT_SECRET,
         { expiresIn: TOKEN_EXPIRES_IN }
     );
@@ -343,7 +385,7 @@ function getTokenFromRequest(req) {
     return req.cookies[COOKIE_NAME] || null;
 }
 
-function publicUser(user) {
+function publicUser(user, walletBalance = null) {
     if (!user) return null;
 
     return {
@@ -367,7 +409,10 @@ function publicUser(user) {
         hasAvatar: Boolean(user.avatar?.data),
         online: Boolean(user.isOnline),
         lastSeen: user.lastSeen,
-        createdAt: user.createdAt
+        createdAt: user.createdAt,
+        ...(Number.isSafeInteger(walletBalance)
+            ? { diamonds: walletBalance }
+            : {})
     };
 }
 
@@ -707,6 +752,7 @@ const pendingRegistrationSchema = new mongoose.Schema({
     password: { type: String, required: true },
     avatar: avatarSchema,
     nonceHash: { type: String, required: true, unique: true },
+    deviceTokenHash: { type: String, default: "" },
     otpHash: { type: String, default: "" },
     otpExpiresAt: { type: Date, default: null },
     attempts: { type: Number, default: 0 },
@@ -720,10 +766,158 @@ pendingRegistrationSchema.index(
     { expireAfterSeconds: 0 }
 );
 
+
+// ======================================================
+// CHATME DEVICE TRUST AND AUTH SESSIONS
+// ======================================================
+
+const trustedDeviceSchema = new mongoose.Schema({
+    userId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        required: true
+    },
+    tokenHash: {
+        type: String,
+        required: true
+    },
+    label: {
+        type: String,
+        default: "Noma'lum qurilma",
+        maxlength: 120
+    },
+    userAgent: {
+        type: String,
+        default: "",
+        maxlength: 500
+    },
+    lastSeenAt: {
+        type: Date,
+        default: Date.now
+    },
+    revokedAt: {
+        type: Date,
+        default: null
+    }
+}, { timestamps: true });
+
+trustedDeviceSchema.index(
+    { userId: 1, tokenHash: 1 },
+    { unique: true }
+);
+
+trustedDeviceSchema.index({
+    userId: 1,
+    revokedAt: 1,
+    lastSeenAt: -1
+});
+
+const authSessionSchema = new mongoose.Schema({
+    sessionId: {
+        type: String,
+        required: true,
+        unique: true
+    },
+    userId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        required: true
+    },
+    deviceId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "TrustedDevice",
+        required: true
+    },
+    deviceLabel: {
+        type: String,
+        default: "Noma'lum qurilma",
+        maxlength: 120
+    },
+    userAgent: {
+        type: String,
+        default: "",
+        maxlength: 500
+    },
+    lastSeenAt: {
+        type: Date,
+        default: Date.now
+    },
+    expiresAt: {
+        type: Date,
+        required: true
+    },
+    revokedAt: {
+        type: Date,
+        default: null
+    },
+    revokeReason: {
+        type: String,
+        default: ""
+    }
+}, { timestamps: true });
+
+authSessionSchema.index({
+    userId: 1,
+    revokedAt: 1,
+    lastSeenAt: -1
+});
+
+authSessionSchema.index({ expiresAt: 1 });
+
+const TrustedDevice =
+    mongoose.models.TrustedDevice ||
+    mongoose.model("TrustedDevice", trustedDeviceSchema);
+
+const AuthSession =
+    mongoose.models.AuthSession ||
+    mongoose.model("AuthSession", authSessionSchema);
+
 const PendingRegistration = mongoose.model(
     "PendingRegistration",
     pendingRegistrationSchema
 );
+
+const loginChallengeSchema = new mongoose.Schema({
+    userId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        required: true
+    },
+    challengeTokenHash: {
+        type: String,
+        required: true,
+        unique: true
+    },
+    deviceTokenHash: {
+        type: String,
+        required: true
+    },
+    otpHash: {
+        type: String,
+        required: true
+    },
+    attempts: {
+        type: Number,
+        default: 0
+    },
+    lastCodeSentAt: {
+        type: Date,
+        default: Date.now
+    },
+    expiresAt: {
+        type: Date,
+        required: true
+    }
+}, { timestamps: true });
+
+loginChallengeSchema.index(
+    { expiresAt: 1 },
+    { expireAfterSeconds: 0 }
+);
+
+const LoginChallenge = mongoose.models.LoginChallenge ||
+    mongoose.model("LoginChallenge", loginChallengeSchema);
+
 
 
 const passwordResetSchema = new mongoose.Schema({
@@ -975,6 +1169,23 @@ const requireAuth = asyncHandler(async (req, res, next) => {
         return sendError(res, 401, "Sessiya muddati tugagan. Qayta kiring.");
     }
 
+    if (!decoded.sessionId) {
+        clearAuthCookie(res);
+        return sendError(res, 401, "Sessiya yaroqsiz. Qayta kiring.");
+    }
+
+    const authSession = await AuthSession.findOne({
+        sessionId: String(decoded.sessionId),
+        userId: decoded.userId,
+        revokedAt: null,
+        expiresAt: { $gt: new Date() }
+    });
+
+    if (!authSession) {
+        clearAuthCookie(res);
+        return sendError(res, 401, "Bu qurilma sessiyasi tugatilgan. Qayta kiring.");
+    }
+
     const user = await User.findById(decoded.userId);
 
     if (!user || !user.isActive) {
@@ -983,6 +1194,7 @@ const requireAuth = asyncHandler(async (req, res, next) => {
     }
 
     req.user = user;
+    req.authSession = authSession;
     next();
 });
 
@@ -990,7 +1202,15 @@ const requireAuth = asyncHandler(async (req, res, next) => {
 // LIVE ROOMS — SERVICE VA API
 // ======================================================
 
-const liveRoomsService = createLiveRoomsService({ Block });
+const liveRoomsService = createLiveRoomsService({
+    Block,
+    Wallet,
+    WalletTransaction,
+    PlatformRevenue,
+    RoomType,
+    User,
+    sendTelegramMessage
+});
 
 app.use(
     "/api/live-rooms",
@@ -1038,6 +1258,22 @@ io.use(async (socket, next) => {
         }
 
         const decoded = jwt.verify(token, JWT_SECRET);
+
+        if (!decoded.sessionId) {
+            return next(new Error("SESSION_INVALID"));
+        }
+
+        const authSession = await AuthSession.findOne({
+            sessionId: String(decoded.sessionId),
+            userId: decoded.userId,
+            revokedAt: null,
+            expiresAt: { $gt: new Date() }
+        });
+
+        if (!authSession) {
+            return next(new Error("SESSION_REVOKED"));
+        }
+
         const user = await User.findById(decoded.userId);
 
         if (!user || !user.isActive) {
@@ -1045,6 +1281,7 @@ io.use(async (socket, next) => {
         }
 
         socket.userId = String(user._id);
+        socket.sessionId = String(authSession.sessionId);
         next();
     } catch (_) {
         next(new Error("INVALID_TOKEN"));
@@ -1065,6 +1302,17 @@ function disconnectUserSockets(userId) {
         const socket = io.sockets.sockets.get(socketId);
 
         if (socket) {
+            socket.disconnect(true);
+        }
+    }
+}
+
+function disconnectSessionSockets(sessionId) {
+    const targetSessionId = String(sessionId || "");
+    if (!targetSessionId) return;
+
+    for (const socket of io.sockets.sockets.values()) {
+        if (String(socket.sessionId) === targetSessionId) {
             socket.disconnect(true);
         }
     }
@@ -1163,7 +1411,7 @@ io.on("connection", async socket => {
 
     // ======================================================
     // LIVE VIDEO CALL — SERVER-SIDE SIGNALING
-    // Faqat Face-to-Chat unlocked bo'lgan ishtirokchilar uchun
+    // Mustaqil video qo'ng'iroq — suhbat ishtirokchilari uchun
     // ======================================================
 
     socket.on("video-call:invite", async payload => {
@@ -1183,9 +1431,7 @@ io.on("connection", async socket => {
 
             if (
                 !conversation ||
-                conversation.participants.length !== 2 ||
-                !conversation.faceChat?.required ||
-                conversation.faceChat.status !== "unlocked"
+                conversation.participants.length !== 2
             ) {
                 return socket.emit("video-call:error", {
                     message: "Video qo'ng'iroq uchun ikkala tomon tanishuvga rozilik bergan bo'lishi kerak."
@@ -1295,8 +1541,6 @@ io.on("connection", async socket => {
 
             if (
                 !conversation ||
-                !conversation.faceChat?.required ||
-                conversation.faceChat.status !== "unlocked" ||
                 await usersAreBlocked(call.callerId, call.calleeId)
             ) {
                 clearTimeout(call.timer);
@@ -1455,8 +1699,6 @@ io.on("connection", async socket => {
 
             if (
                 !conversation ||
-                !conversation.faceChat?.required ||
-                conversation.faceChat.status !== "unlocked" ||
                 await usersAreBlocked(call.callerId, call.calleeId)
             ) {
                 clearTimeout(call.timer);
@@ -1778,6 +2020,9 @@ app.post(
         const nonce = randomBytes(32).toString("base64url");
         const nonceHash = hashAuthCode(nonce);
 
+        const deviceToken = randomBytes(32).toString("base64url");
+        const deviceTokenHash = hashDeviceToken(deviceToken);
+
         await PendingRegistration.deleteMany({ username });
 
         await PendingRegistration.create({
@@ -1786,8 +2031,11 @@ app.post(
             password: hashedPassword,
             avatar,
             nonceHash,
+            deviceTokenHash,
             expiresAt: new Date(Date.now() + 30 * 60 * 1000)
         });
+
+        setDeviceCookie(res, deviceToken);
 
         const botUsername = process.env.BOT_USERNAME.replace(/^@/, "");
 
@@ -1839,7 +2087,7 @@ app.post(
         if (!pending) {
             await sendTelegramMessage(
                 chatId,
-                "Bu ro'yxatdan o'tish havolasi eskirgan. ChatMe'dan yangi kod so'rang."
+                "Bu ro'yxatdan o'tish havolasi eskirgan. Sovchilar'dan yangi kod so'rang."
             ).catch(() => {});
             return res.sendStatus(200);
         }
@@ -1853,7 +2101,7 @@ app.post(
         if (await User.exists({ telegramChatId: chatIdString })) {
             await sendTelegramMessage(
                 chatId,
-                "Bu Telegram akkaunti boshqa ChatMe hisobiga ulangan."
+                "Bu Telegram akkaunti boshqa Sovchilar hisobiga ulangan."
             ).catch(() => {});
             return res.sendStatus(200);
         }
@@ -1877,7 +2125,7 @@ app.post(
         try {
             await sendTelegramMessage(
                 chatId,
-                "ChatMe ro'yxatdan o'tish tasdiqlash kodingiz: " +
+                "Sovchilar ro'yxatdan o'tish tasdiqlash kodingiz: " +
                 code +
                 "\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang."
             );
@@ -1913,6 +2161,22 @@ app.post(
             return sendError(res, 400, "Ro'yxatdan o'tish muddati tugagan. Qaytadan boshlang.");
         }
 
+        const registrationDeviceToken = getDeviceToken(req);
+        if (
+            !registrationDeviceToken ||
+            !pending.deviceTokenHash ||
+            !safeHashEqual(
+                pending.deviceTokenHash,
+                hashDeviceToken(registrationDeviceToken)
+            )
+        ) {
+            return sendError(
+                res,
+                401,
+                "Ro'yxatdan o'tish boshlangan qurilma topilmadi. Shu brauzerda qayta urinib ko'ring."
+            );
+        }
+
         if (
             !pending.otpHash ||
             !pending.otpExpiresAt ||
@@ -1945,14 +2209,39 @@ app.post(
         }
 
         let user;
+        const session = await mongoose.startSession();
 
         try {
-            user = await User.create({
-                name: pending.name,
-                username: pending.username,
-                password: pending.password,
-                telegramChatId: pending.telegramChatId,
-                avatar: pending.avatar
+            await session.withTransaction(async () => {
+                const [createdUser] = await User.create([{
+                    name: pending.name,
+                    username: pending.username,
+                    password: pending.password,
+                    telegramChatId: pending.telegramChatId,
+                    avatar: pending.avatar
+                }], { session });
+
+                user = createdUser;
+
+                await Wallet.create([{
+                    userId: user._id,
+                    balance: 50
+                }], { session });
+
+                await WalletTransaction.create([{
+                    userId: user._id,
+                    type: "credit",
+                    amount: 50,
+                    balanceAfter: 50,
+                    idempotencyKey: `registration-bonus:${user._id}`,
+                    referenceType: "registration",
+                    referenceId: user._id,
+                    description: "Ro'yxatdan o'tish uchun 50 bepul diamond",
+                    metadata: {
+                        reason: "welcome_bonus",
+                        bonusVersion: 1
+                    }
+                }], { session });
             });
         } catch (error) {
             if (error?.code === 11000) {
@@ -1965,24 +2254,56 @@ app.post(
             }
 
             throw error;
+        } finally {
+            await session.endSession();
         }
+
+        const userAgent = String(req.headers["user-agent"] || "").slice(0, 500);
+        const deviceLabel = userAgent.includes("Android")
+            ? "Android qurilma"
+            : userAgent.includes("iPhone") || userAgent.includes("iPad")
+                ? "Apple qurilma"
+                : userAgent.includes("Windows")
+                    ? "Windows kompyuter"
+                    : userAgent.includes("Mac")
+                        ? "Mac kompyuter"
+                        : "Yangi qurilma";
+
+        const trustedDevice = await TrustedDevice.create({
+            userId: user._id,
+            tokenHash: pending.deviceTokenHash,
+            label: deviceLabel,
+            userAgent,
+            lastSeenAt: new Date()
+        });
+
+        const sessionId = randomUUID();
+        await AuthSession.create({
+            sessionId,
+            userId: user._id,
+            deviceId: trustedDevice._id,
+            deviceLabel,
+            userAgent,
+            lastSeenAt: new Date(),
+            expiresAt: new Date(Date.now() + COOKIE_MAX_AGE)
+        });
 
         await PendingRegistration.deleteOne({ _id: pending._id });
 
-        io.emit("user:created", { user: publicUser(user) });
+        io.emit("user:created", { user: publicUser(user, 50) });
 
-        setAuthCookie(res, createToken(user._id));
+        setAuthCookie(res, createToken(user._id, sessionId));
 
         await sendTelegramMessage(
             pending.telegramChatId,
-            "ChatMe hisobingiz yaratildi!\nLogin: " + pending.username +
+            "Sovchilar hisobingiz yaratildi!\nLogin: " + pending.username +
             "\nParolingizni xavfsiz saqlang. Uni hech kimga yubormang."
         ).catch(() => {});
 
         return res.status(201).json({
             success: true,
             message: "Ro'yxatdan muvaffaqiyatli o'tdingiz.",
-            user: publicUser(user)
+            user: publicUser(user, 50)
         });
     })
 );
@@ -2030,7 +2351,7 @@ app.post(
             try {
                 await sendTelegramMessage(
                     user.telegramChatId,
-                    "ChatMe parolni tiklash kodingiz: " + code +
+                    "Sovchilar parolni tiklash kodingiz: " + code +
                     "\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang."
                 );
             } catch (_) {
@@ -2112,7 +2433,7 @@ app.post(
 
         await sendTelegramMessage(
             reset.chatId,
-            "ChatMe parolingiz muvaffaqiyatli yangilandi."
+            "Sovchilar parolingiz muvaffaqiyatli yangilandi."
         ).catch(() => {});
 
         return res.json({
@@ -2134,12 +2455,52 @@ app.post(
 );
 
 
+
+// ======================================================
+// LOGIN — ISHONCHLI QURILMA VA TELEGRAM OTP
+// ======================================================
+
+function getAuthDeviceLabel(userAgent = "") {
+    const ua = String(userAgent);
+
+    return ua.includes("Android")
+        ? "Android qurilma"
+        : ua.includes("iPhone") || ua.includes("iPad")
+            ? "Apple qurilma"
+            : ua.includes("Windows")
+                ? "Windows kompyuter"
+                : ua.includes("Mac")
+                    ? "Mac kompyuter"
+                    : "Yangi qurilma";
+}
+
+async function createDeviceSession(user, device, userAgent) {
+    const sessionId = randomUUID();
+
+    await AuthSession.create({
+        sessionId,
+        userId: user._id,
+        deviceId: device._id,
+        deviceLabel: device.label,
+        userAgent: String(userAgent || "").slice(0, 500),
+        lastSeenAt: new Date(),
+        expiresAt: new Date(Date.now() + COOKIE_MAX_AGE)
+    });
+
+    return sessionId;
+}
+
+// 1. Login va qurilmani tekshirish.
 app.post(
     "/api/auth/login",
     authLimiter,
     asyncHandler(async (req, res) => {
         const identifier = cleanText(
-            req.body.identifier || req.body.email || req.body.phone || req.body.username || req.body.name,
+            req.body.identifier ||
+            req.body.email ||
+            req.body.phone ||
+            req.body.username ||
+            req.body.name,
             150
         );
 
@@ -2159,25 +2520,349 @@ app.post(
         const user = await User.findOne({
             $or: conditions,
             isActive: true
-        }).select("+password");
+        }).select("+password +telegramChatId");
 
-        if (!user) {
+        if (!user || !user.password) {
             return sendError(res, 401, "Login yoki parol noto'g'ri.");
         }
 
-        const passwordCorrect = await bcrypt.compare(password, user.password);
+        const passwordCorrect = await bcrypt.compare(
+            password,
+            user.password
+        );
 
         if (!passwordCorrect) {
             return sendError(res, 401, "Login yoki parol noto'g'ri.");
         }
 
-        const token = createToken(user._id);
-        setAuthCookie(res, token);
+        const userAgent = String(
+            req.headers["user-agent"] || ""
+        ).slice(0, 500);
+
+        const existingDeviceToken = getDeviceToken(req);
+
+        if (existingDeviceToken) {
+            const existingDevice = await TrustedDevice.findOne({
+                userId: user._id,
+                tokenHash: hashDeviceToken(existingDeviceToken),
+                revokedAt: null
+            });
+
+            if (existingDevice) {
+                existingDevice.lastSeenAt = new Date();
+                await existingDevice.save();
+
+                const sessionId = await createDeviceSession(
+                    user,
+                    existingDevice,
+                    userAgent
+                );
+
+                setAuthCookie(
+                    res,
+                    createToken(user._id, sessionId)
+                );
+
+                return res.json({
+                    success: true,
+                    message: "Tizimga muvaffaqiyatli kirdingiz.",
+                    user: publicUser(user)
+                });
+            }
+        }
+
+        if (!user.telegramChatId) {
+            return sendError(
+                res,
+                403,
+                "Hisobingiz Telegram bilan bog'lanmagan. Yangi qurilmada kirish uchun yordam xizmatiga murojaat qiling."
+            );
+        }
+
+        if (!process.env.BOT_TOKEN) {
+            return sendError(
+                res,
+                503,
+                "Telegram tasdiqlash xizmati hozir ishlamayapti."
+            );
+        }
+
+        const challengeToken = randomBytes(32).toString("base64url");
+        const deviceToken = randomBytes(32).toString("base64url");
+        const code = String(randomInt(100000, 1000000));
+
+        const challenge = await LoginChallenge.create({
+            userId: user._id,
+            challengeTokenHash: hashDeviceToken(challengeToken),
+            deviceTokenHash: hashDeviceToken(deviceToken),
+            otpHash: hashAuthCode(code),
+            attempts: 0,
+            lastCodeSentAt: new Date(),
+            expiresAt: new Date(Date.now() + 5 * 60 * 1000)
+        });
+
+        try {
+            await sendTelegramMessage(
+                user.telegramChatId,
+                "Sovchilar yangi qurilmadan kirish tasdig'i.\n\n" +
+                "Tasdiqlash kodi: " + code +
+                "\n\nKod 5 daqiqa amal qiladi. " +
+                "Agar bu siz bo'lmasangiz, kodni hech kimga bermang."
+            );
+        } catch (error) {
+            await LoginChallenge.deleteOne({ _id: challenge._id });
+            console.error("Login OTP yuborish xatosi:", error.message);
+
+            return sendError(
+                res,
+                503,
+                "Telegram kodini yuborib bo'lmadi. Birozdan keyin qayta urinib ko'ring."
+            );
+        }
+
+        // Bu cookie hali autentifikatsiya bermaydi.
+        // Qurilma faqat OTP tasdiqlangandan keyin ishonchli bo'ladi.
+        setDeviceCookie(res, deviceToken);
 
         return res.json({
             success: true,
-            message: "Tizimga muvaffaqiyatli kirdingiz.",
+            requiresVerification: true,
+            challengeToken,
+            message: "Telegram hisobingizga tasdiqlash kodi yuborildi."
+        });
+    })
+);
+
+// 2. Telegram OTP kodini tasdiqlash.
+app.post(
+    "/api/auth/login/verify",
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const challengeToken = String(
+            req.body.challengeToken || ""
+        );
+
+        const code = String(req.body.code || "").trim();
+
+        if (!challengeToken || !/^\d{6}$/.test(code)) {
+            return sendError(
+                res,
+                400,
+                "Tasdiqlash kodi yoki so'rov ma'lumoti noto'g'ri."
+            );
+        }
+
+        const challenge = await LoginChallenge.findOne({
+            challengeTokenHash: hashDeviceToken(challengeToken)
+        });
+
+        if (!challenge) {
+            return sendError(
+                res,
+                400,
+                "Tasdiqlash so'rovi topilmadi. Qayta login qiling."
+            );
+        }
+
+        if (challenge.expiresAt <= new Date()) {
+            await LoginChallenge.deleteOne({ _id: challenge._id });
+            return sendError(
+                res,
+                400,
+                "Tasdiqlash kodi muddati tugagan. Qayta login qiling."
+            );
+        }
+
+        if (challenge.attempts >= 5) {
+            await LoginChallenge.deleteOne({ _id: challenge._id });
+            return sendError(
+                res,
+                429,
+                "Urinishlar soni tugadi. Qayta login qiling."
+            );
+        }
+
+        const deviceToken = getDeviceToken(req);
+
+        if (
+            !deviceToken ||
+            !safeHashEqual(
+                hashDeviceToken(deviceToken),
+                challenge.deviceTokenHash
+            )
+        ) {
+            return sendError(
+                res,
+                400,
+                "Qurilma tasdiqlash ma'lumoti mos kelmadi. Qayta login qiling."
+            );
+        }
+
+        if (!safeHashEqual(hashAuthCode(code), challenge.otpHash)) {
+            challenge.attempts += 1;
+            await challenge.save();
+
+            if (challenge.attempts >= 5) {
+                await LoginChallenge.deleteOne({ _id: challenge._id });
+                return sendError(
+                    res,
+                    429,
+                    "5 ta noto'g'ri urinish. Qayta login qiling."
+                );
+            }
+
+            return sendError(
+                res,
+                400,
+                "Tasdiqlash kodi noto'g'ri."
+            );
+        }
+
+        const user = await User.findOne({
+            _id: challenge.userId,
+            isActive: true
+        });
+
+        if (!user) {
+            await LoginChallenge.deleteOne({ _id: challenge._id });
+            return sendError(res, 401, "Foydalanuvchi topilmadi.");
+        }
+
+        const userAgent = String(
+            req.headers["user-agent"] || ""
+        ).slice(0, 500);
+
+        const deviceLabel = getAuthDeviceLabel(userAgent);
+
+        const trustedDevice = await TrustedDevice.findOneAndUpdate(
+            {
+                userId: user._id,
+                tokenHash: challenge.deviceTokenHash
+            },
+            {
+                $set: {
+                    label: deviceLabel,
+                    userAgent,
+                    lastSeenAt: new Date(),
+                    revokedAt: null
+                },
+            },
+            {
+                new: true,
+                upsert: true,
+                setDefaultsOnInsert: true
+            }
+        );
+
+        const sessionId = await createDeviceSession(
+            user,
+            trustedDevice,
+            userAgent
+        );
+
+        await LoginChallenge.deleteOne({
+            _id: challenge._id
+        });
+
+        setAuthCookie(
+            res,
+            createToken(user._id, sessionId)
+        );
+
+        return res.json({
+            success: true,
+            message: "Qurilma tasdiqlandi. Tizimga kirdingiz.",
             user: publicUser(user)
+        });
+    })
+);
+
+// 3. OTP kodini 30 soniyadan keyin qayta yuborish.
+app.post(
+    "/api/auth/login/resend",
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const challengeToken = String(
+            req.body.challengeToken || ""
+        );
+
+        if (!challengeToken) {
+            return sendError(res, 400, "Tasdiqlash so'rovi topilmadi.");
+        }
+
+        const challenge = await LoginChallenge.findOne({
+            challengeTokenHash: hashDeviceToken(challengeToken)
+        });
+
+        if (!challenge || challenge.expiresAt <= new Date()) {
+            if (challenge) {
+                await LoginChallenge.deleteOne({ _id: challenge._id });
+            }
+
+            return sendError(
+                res,
+                400,
+                "Tasdiqlash muddati tugagan. Qayta login qiling."
+            );
+        }
+
+        if (challenge.attempts >= 5) {
+            await LoginChallenge.deleteOne({ _id: challenge._id });
+            return sendError(
+                res,
+                429,
+                "Urinishlar soni tugadi. Qayta login qiling."
+            );
+        }
+
+        const elapsed = Date.now() - new Date(
+            challenge.lastCodeSentAt
+        ).getTime();
+
+        if (elapsed < 30 * 1000) {
+            const waitSeconds = Math.ceil(
+                (30 * 1000 - elapsed) / 1000
+            );
+
+            return sendError(
+                res,
+                429,
+                "Yangi kodni " + waitSeconds + " soniyadan keyin so'rang."
+            );
+        }
+
+        const user = await User.findOne({
+            _id: challenge.userId,
+            isActive: true
+        }).select("+telegramChatId");
+
+        if (!user?.telegramChatId) {
+            return sendError(
+                res,
+                400,
+                "Telegram hisob ma'lumoti topilmadi."
+            );
+        }
+
+        const code = String(randomInt(100000, 1000000));
+
+        await sendTelegramMessage(
+            user.telegramChatId,
+            "Sovchilar yangi qurilmadan kirish tasdig'i.\n\n" +
+            "Yangi tasdiqlash kodi: " + code +
+            "\n\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang."
+        );
+
+        challenge.otpHash = hashAuthCode(code);
+        challenge.attempts = 0;
+        challenge.lastCodeSentAt = new Date();
+        challenge.expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+        await challenge.save();
+
+        return res.json({
+            success: true,
+            message: "Yangi tasdiqlash kodi Telegram'ga yuborildi."
         });
     })
 );
@@ -2189,6 +2874,44 @@ app.get(
         res.json({
             success: true,
             user: publicUser(req.user)
+        });
+    })
+);
+
+// ======================================================
+// WALLET — FOYDALANUVCHINING DIAMOND BALANSI
+// ======================================================
+app.get(
+    "/api/wallet",
+    requireAuth,
+    asyncHandler(async (req, res) => {
+        const userId = req.user._id;
+
+        const [wallet, transactions] = await Promise.all([
+            Wallet.findOne({ userId }).lean(),
+
+            WalletTransaction.find({ userId })
+                .sort({ createdAt: -1 })
+                .limit(30)
+                .select("type amount balanceAfter referenceType description createdAt")
+                .lean()
+        ]);
+
+        res.json({
+            success: true,
+            wallet: {
+                balance: wallet?.balance ?? 0,
+                currency: "diamond"
+            },
+            transactions: transactions.map(item => ({
+                id: String(item._id),
+                type: item.type,
+                amount: item.amount,
+                balanceAfter: item.balanceAfter,
+                referenceType: item.referenceType,
+                description: item.description,
+                createdAt: item.createdAt
+            }))
         });
     })
 );
@@ -2222,11 +2945,216 @@ app.get(
     })
 );
 
+// ======================================================
+// CHATME DEVICE MANAGEMENT
+// ======================================================
+
+// Foydalanuvchining qurilmalari va sessiyalari.
+app.get(
+    "/api/auth/devices",
+    requireAuth,
+    asyncHandler(async (req, res) => {
+        const userId = req.user._id;
+        const currentSessionId = String(req.authSession.sessionId);
+
+        const devices = await TrustedDevice.find({
+            userId
+        }).sort({ lastSeenAt: -1 }).lean();
+
+        const sessions = await AuthSession.find({
+            userId,
+            revokedAt: null,
+            expiresAt: { $gt: new Date() }
+        }).select("sessionId deviceId deviceLabel lastSeenAt expiresAt").lean();
+
+        const activeByDevice = new Map();
+
+        for (const session of sessions) {
+            const key = String(session.deviceId);
+            const previous = activeByDevice.get(key);
+
+            if (!previous || new Date(session.lastSeenAt) > new Date(previous.lastSeenAt)) {
+                activeByDevice.set(key, session);
+            }
+        }
+
+        const result = devices.map(device => {
+            const activeSession = activeByDevice.get(String(device._id));
+
+            return {
+                id: String(device._id),
+                label: device.label || "Noma'lum qurilma",
+                userAgent: device.userAgent || "",
+                lastSeenAt: device.lastSeenAt,
+                revokedAt: device.revokedAt || null,
+                isCurrent:
+                    String(device._id) === String(req.authSession.deviceId),
+                isActive: Boolean(activeSession && !device.revokedAt)
+            };
+        });
+
+        res.json({
+            success: true,
+            devices: result
+        });
+    })
+);
+
+// Bitta qurilmani yoki barcha boshqa qurilmalarni chiqarish.
+app.delete(
+    "/api/auth/devices/:deviceId",
+    requireAuth,
+    asyncHandler(async (req, res) => {
+        const deviceId = String(req.params.deviceId || "");
+
+        if (!mongoose.isValidObjectId(deviceId)) {
+            return sendError(res, 400, "Qurilma identifikatori noto'g'ri.");
+        }
+
+        const device = await TrustedDevice.findOne({
+            _id: deviceId,
+            userId: req.user._id
+        });
+
+        if (!device) {
+            return sendError(res, 404, "Qurilma topilmadi.");
+        }
+
+        const now = new Date();
+
+        device.revokedAt = now;
+        await device.save();
+
+        const activeSessions = await AuthSession.find({
+            userId: req.user._id,
+            deviceId: device._id,
+            revokedAt: null
+        }).select("sessionId");
+
+        const sessionIds = activeSessions.map(item => String(item.sessionId));
+
+        await AuthSession.updateMany(
+            {
+                userId: req.user._id,
+                deviceId: device._id,
+                revokedAt: null
+            },
+            {
+                $set: {
+                    revokedAt: now,
+                    revokeReason: "device_revoked"
+                }
+            }
+        );
+
+        for (const sessionId of sessionIds) {
+            disconnectSessionSockets(sessionId);
+        }
+
+        const currentSessionRevoked = sessionIds.includes(
+            String(req.authSession.sessionId)
+        );
+
+        if (currentSessionRevoked) {
+            clearAuthCookie(res);
+        }
+
+        return res.json({
+            success: true,
+            currentSessionRevoked,
+            message: currentSessionRevoked
+                ? "Joriy qurilma hisobdan chiqarildi."
+                : "Qurilma hisobdan chiqarildi."
+        });
+    })
+);
+
+// Barcha boshqa qurilmalarni hisobdan chiqarish.
+app.post(
+    "/api/auth/devices/revoke-others",
+    requireAuth,
+    asyncHandler(async (req, res) => {
+        const userId = req.user._id;
+        const currentDeviceId = req.authSession.deviceId;
+        const now = new Date();
+
+        const otherDevices = await TrustedDevice.find({
+            userId,
+            _id: { $ne: currentDeviceId },
+            revokedAt: null
+        }).select("_id").lean();
+
+        const otherDeviceIds = otherDevices.map(device => device._id);
+
+        if (otherDeviceIds.length === 0) {
+            return res.json({
+                success: true,
+                revokedDevices: 0,
+                message: "Boshqa faol qurilmalar topilmadi."
+            });
+        }
+
+        await TrustedDevice.updateMany(
+            {
+                userId,
+                _id: { $in: otherDeviceIds },
+                revokedAt: null
+            },
+            {
+                $set: { revokedAt: now }
+            }
+        );
+
+        const activeSessions = await AuthSession.find({
+            userId,
+            deviceId: { $in: otherDeviceIds },
+            revokedAt: null
+        }).select("sessionId").lean();
+
+        await AuthSession.updateMany(
+            {
+                userId,
+                deviceId: { $in: otherDeviceIds },
+                revokedAt: null
+            },
+            {
+                $set: {
+                    revokedAt: now,
+                    revokeReason: "other_devices_revoked"
+                }
+            }
+        );
+
+        for (const session of activeSessions) {
+            disconnectSessionSockets(String(session.sessionId));
+        }
+
+        return res.json({
+            success: true,
+            revokedDevices: otherDeviceIds.length,
+            message: "Boshqa qurilmalar hisobdan chiqarildi."
+        });
+    })
+);
+
 app.post("/api/auth/logout", requireAuth, asyncHandler(async (req, res) => {
-    const userId = String(req.user._id);
+    const sessionId = String(req.authSession.sessionId);
 
-    disconnectUserSockets(userId);
+    await AuthSession.updateOne(
+        {
+            sessionId,
+            userId: req.user._id,
+            revokedAt: null
+        },
+        {
+            $set: {
+                revokedAt: new Date(),
+                revokeReason: "logout"
+            }
+        }
+    );
 
+    disconnectSessionSockets(sessionId);
     clearAuthCookie(res);
 
     res.json({
@@ -2710,28 +3638,7 @@ app.get(
             return sendError(res, 404, "Suhbat topilmadi.");
         }
 
-        // FACE_CHAT_DELETE_READ_GATE
-        if (
-            conversation.faceChat?.required &&
-            conversation.faceChat.status !== "unlocked"
-        ) {
-            return sendError(
-                res,
-                403,
-                "Avval Face-to-Chat tanishuvini yakunlang."
-            );
-        }
 
-        if (
-            conversation.faceChat?.required &&
-            conversation.faceChat.status !== "unlocked"
-        ) {
-            return sendError(
-                res,
-                403,
-                "Avval Face-to-Chat tanishuvini yakunlang."
-            );
-        }
 
         const page = Math.max(1, Number(req.query.page) || 1);
         const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
@@ -2794,7 +3701,6 @@ app.get(
             return sendError(res, 403, "Bu rasmga ruxsat yo'q.");
         }
 
-        // FACE_CHAT_IMAGE_ACCESS_CHECK
         const conversation = await Conversation.findOne({
             _id: message.conversation,
             participants: req.user._id
@@ -2804,16 +3710,6 @@ app.get(
             return sendError(res, 403, "Bu suhbatga ruxsat yo'q.");
         }
 
-        if (
-            conversation.faceChat?.required &&
-            conversation.faceChat.status !== "unlocked"
-        ) {
-            return sendError(
-                res,
-                403,
-                "Avval Face-to-Chat tanishuvini yakunlang."
-            );
-        }
 
         res.set("Content-Type", message.image.contentType || "image/webp");
         res.send(message.image.data);
@@ -2852,16 +3748,6 @@ app.post(
             return sendError(res, 404, "Suhbat topilmadi.");
         }
 
-        if (
-            conversation.faceChat?.required &&
-            conversation.faceChat.status !== "unlocked"
-        ) {
-            return sendError(
-                res,
-                403,
-                "Avval Face-to-Chat tanishuvini yakunlang."
-            );
-        }
 
         const receiver = conversation.participants.find(
             id => String(id) !== String(req.user._id)
@@ -2989,16 +3875,6 @@ app.post(
             return sendError(res, 404, "Suhbat topilmadi.");
         }
 
-        if (
-            conversation.faceChat?.required &&
-            conversation.faceChat.status !== "unlocked"
-        ) {
-            return sendError(
-                res,
-                403,
-                "Avval Face-to-Chat tanishuvini yakunlang."
-            );
-        }
 
         const receiver = conversation.participants.find(
             id => String(id) !== String(req.user._id)
@@ -4147,6 +5023,91 @@ app.get(
     })
 );
 
+
+app.get(
+    "/api/cron/live-room-expiry",
+    asyncHandler(async (req, res) => {
+        const cronSecret = process.env.CRON_SECRET;
+
+        if (!cronSecret) {
+            return sendError(res, 503, "CRON_SECRET sozlanmagan.");
+        }
+
+        if (req.headers.authorization !== `Bearer ${cronSecret}`) {
+            return sendError(res, 401, "Ruxsat berilmagan.");
+        }
+
+        const now = new Date();
+
+        const expiredRooms = await LiveRoom.find({
+            roomMode: "open",
+            status: { $in: ["active", "full"] },
+            expiresAt: { $ne: null, $lte: now }
+        })
+            .select("_id")
+            .sort({ expiresAt: 1 })
+            .limit(100)
+            .lean();
+
+        let expired = 0;
+        let deleted = 0;
+        let failed = 0;
+
+        for (const room of expiredRooms) {
+            try {
+                const result = await liveRoomsService.expireRoomIfDue(room._id);
+
+                if (result.ended) {
+                    expired++;
+                    io.to(`live-room:${room._id}`).emit("live-room:ended", {
+                        roomId: String(room._id)
+                    });
+                }
+            } catch (error) {
+                failed++;
+                console.error(
+                    "[LIVE ROOM EXPIRY] Xonani yakunlash xatosi:",
+                    String(room._id),
+                    error
+                );
+            }
+        }
+
+        const roomsToDelete = await LiveRoom.find({
+            roomMode: "open",
+            status: "ended",
+            expiresAt: { $ne: null, $lte: now },
+            liveKitDeletedAt: null
+        })
+            .select("_id")
+            .sort({ expiresAt: 1 })
+            .limit(100)
+            .lean();
+
+        for (const room of roomsToDelete) {
+            try {
+                await deleteLiveKitRoomIfExists(room._id);
+                deleted++;
+            } catch (error) {
+                failed++;
+                console.error(
+                    "[LIVE ROOM EXPIRY] LiveKit o'chirish xatosi:",
+                    String(room._id),
+                    error
+                );
+            }
+        }
+
+        return res.json({
+            success: true,
+            scanned: expiredRooms.length + roomsToDelete.length,
+            expired,
+            liveKitDeleted: deleted,
+            failed
+        });
+    })
+);
+
 app.use((req, res) => {
     res.status(404).json({
         success: false,
@@ -4198,8 +5159,10 @@ app.use((err, req, res, next) => {
 async function startServer() {
     try {
         await connectDB();
+        await ensureRoomCatalog();
 
         console.log("MongoDB muvaffaqiyatli ulandi.");
+        console.log("Live Rooms katalogi tayyor.");
         console.log("Database:", DB_NAME);
 
         server.listen(PORT, () => {
