@@ -12,16 +12,6 @@
                 : window.location.origin;
 
     const API = `${API_BASE}/api/live-rooms`;
-    const DURATION_PRICES = {
-        1: 0.3,
-        5: 1,
-        10: 4,
-        15: 8,
-        30: 12,
-        45: 16,
-        60: 22
-    };
-
     const state = {
         loaded: false,
         rooms: [],
@@ -44,9 +34,9 @@
         selectedInvitees: [],
         inviteeResults: [],
         inviteSearchTimer: null,
-        selectedDurationMinutes: 5,
         roomTimerInterval: null,
-        roomExpiryRequests: new Set()
+        expiryRefreshInProgress: false,
+        visibilityHandlerBound: false
     };
 
     const root = document.getElementById("liveRoomsView");
@@ -90,7 +80,10 @@
         catch { throw new Error(`Server javobi noto'g'ri (${response.status}).`); }
 
         if (!response.ok || data.success === false) {
-            throw new Error(data.message || `So'rov bajarilmadi (${response.status}).`);
+            const error = new Error(data.message || `So'rov bajarilmadi (${response.status}).`);
+            error.code = data.code || "REQUEST_FAILED";
+            error.status = response.status;
+            throw error;
         }
         return data;
     }
@@ -109,61 +102,40 @@
         return String(room?._id || room?.id || "");
     }
 
-    function formatRoomRemaining(expiresAt) {
-        const end = new Date(expiresAt).getTime();
-        if (!Number.isFinite(end)) return "Vaqt noma'lum";
-        const remaining = Math.max(0, end - Date.now());
-        const totalSeconds = Math.ceil(remaining / 1000);
-        const minutes = Math.floor(totalSeconds / 60);
-        const seconds = totalSeconds % 60;
-        if (remaining <= 0) return "Muddat tugadi";
-        return `Qolgan vaqt: ${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-    }
-
-    async function expireRoomFromCountdown(id) {
-        const room = String(id || "");
-        if (!room || state.roomExpiryRequests.has(room)) return;
-
-        state.roomExpiryRequests.add(room);
+    async function refreshRoomExpiryAndList() {
+        if (state.expiryRefreshInProgress || document.hidden) return;
+        state.expiryRefreshInProgress = true;
 
         try {
-            const result = await api(`/${encodeURIComponent(room)}/expire`, {
-                method: "POST"
-            });
+            await loadRooms();
 
-            if (result.ended) {
-                if (String(state.currentRoomId || "") === room) {
-                    leaveRoomScreen("Xona vaqti tugadi.");
-                } else {
-                    await loadRooms();
+            if (state.currentRoomId) {
+                try {
+                    await api(`/${encodeURIComponent(state.currentRoomId)}`);
+                } catch (error) {
+                    if (["ROOM_EXPIRED", "ROOM_ENDED", "ROOM_NOT_ACTIVE"].includes(error.code) || error.status === 410) {
+                        leaveRoomScreen("Xona muddati tugadi.");
+                    }
                 }
             }
-        } catch (error) {
-            console.warn("[LIVE ROOMS] Xona muddatini yakunlash:", error.message);
         } finally {
-            state.roomExpiryRequests.delete(room);
+            state.expiryRefreshInProgress = false;
         }
     }
 
-    function updateRoomCountdowns() {
-        document.querySelectorAll("[data-room-countdown]").forEach(element => {
-            const remaining = new Date(element.dataset.expiresAt).getTime() - Date.now();
-
-            element.textContent = formatRoomRemaining(element.dataset.expiresAt);
-
-            if (Number.isFinite(remaining) && remaining <= 0) {
-                expireRoomFromCountdown(element.dataset.roomId);
-            }
-        });
+    function startRoomExpiryRefresh() {
+        stopRoomExpiryRefresh();
+        refreshRoomExpiryAndList().catch(error =>
+            console.warn("[LIVE ROOMS] Muddati tekshiruvi:", error.message)
+        );
+        state.roomTimerInterval = setInterval(() => {
+            refreshRoomExpiryAndList().catch(error =>
+                console.warn("[LIVE ROOMS] Muddati tekshiruvi:", error.message)
+            );
+        }, 60 * 1000);
     }
 
-    function startRoomCountdownTimer() {
-        stopRoomCountdownTimer();
-        updateRoomCountdowns();
-        state.roomTimerInterval = setInterval(updateRoomCountdowns, 1000);
-    }
-
-    function stopRoomCountdownTimer() {
+    function stopRoomExpiryRefresh() {
         if (state.roomTimerInterval) clearInterval(state.roomTimerInterval);
         state.roomTimerInterval = null;
     }
@@ -223,11 +195,11 @@
             }
         }
         await loadRooms();
-        startRoomCountdownTimer();
+        startRoomExpiryRefresh();
     }
 
     function closePage() {
-        stopRoomCountdownTimer();
+        stopRoomExpiryRefresh();
         root.hidden = true;
         document.body.classList.remove("live-rooms-open");
 
@@ -313,6 +285,17 @@
     }
 
     function bindPageEvents() {
+        if (!state.visibilityHandlerBound) {
+            document.addEventListener("visibilitychange", () => {
+                if (!document.hidden && !root.hidden) {
+                    refreshRoomExpiryAndList().catch(error =>
+                        console.warn("[LIVE ROOMS] Qayta tekshirish:", error.message)
+                    );
+                }
+            });
+            state.visibilityHandlerBound = true;
+        }
+
         mount.addEventListener("click", async event => {
             const button = event.target.closest("[data-action]");
             if (!button) return;
@@ -366,10 +349,6 @@
                     removeInvitee(button.dataset.id);
                 }
 
-                if (action === "join-room") {
-                    await joinRoom(button.dataset.id);
-                }
-
                 if (action === "join-private") {
                     const code = await showRoomDialog({
                         title: "Yopiq xonaga kirish",
@@ -390,15 +369,7 @@
             }
         });
 
-        mount.addEventListener("change", event => {
-            if (event.target.name === "roomMode") {
-                updatePurchaseSummary();
-            }
-            if (event.target.id === "lrDurationMinutes") {
-                state.selectedDurationMinutes = Number(event.target.value);
-                updatePurchaseSummary();
-            }
-        });
+        // Xona turi doim "yopiq": rejim almashtirish yo'q.
 
         mount.addEventListener("input", event => {
             if (event.target.id === "lrRoomSearch") {
@@ -480,8 +451,8 @@
                 >
                     <strong>${escapeHTML(item.name)}</strong>
                     <span>${Number(item.capacity)} kishilik</span>
-                    <small>Mehmon kirishi: ${Number(item.openEntryFee)} diamond/kishi</small>
-                    <small>Yopiq xona taklifnomasi: bepul</small>
+                    <strong class="lr-tariff-price">${Number(item.purchasePrice)} diamond / 24 soat</strong>
+                    <small>Yopiq xona \u2022 taklifnoma orqali kirish</small>
                 </button>
             `;
         }).join("");
@@ -492,41 +463,30 @@
             item => item.code === state.selectedRoomTypeCode
         );
 
-        const mode = mount.querySelector('input[name="roomMode"]:checked')?.value || "open";
         const inviteBlock = document.getElementById("lrInviteBlock");
-        const durationBlock = document.getElementById("lrDurationBlock");
-        const durationSelect = document.getElementById("lrDurationMinutes");
         const codeInput = document.getElementById("lrRoomTypeCode");
         const tariff = document.getElementById("lrSummaryTariff");
         const capacity = document.getElementById("lrSummaryCapacity");
         const fee = document.getElementById("lrSummaryFee");
         const submit = document.getElementById("lrCreateSubmit");
 
-        if (inviteBlock) inviteBlock.hidden = mode !== "private";
-        if (durationBlock) durationBlock.hidden = false;
-        if (durationSelect) durationSelect.value = String(state.selectedDurationMinutes);
+        if (inviteBlock) inviteBlock.hidden = false;
         if (codeInput) codeInput.value = state.selectedRoomTypeCode;
         if (tariff) tariff.textContent = selected?.name || "Tanlanmagan";
         if (capacity) {
             capacity.textContent = selected ? `${selected.capacity} kishi` : "—";
         }
 
-        const durationMinutes = Number(state.selectedDurationMinutes);
-        const durationPrice = DURATION_PRICES[durationMinutes];
-
         if (fee) {
-            fee.textContent = !selected || durationPrice === undefined
-                ? "—"
-                : mode === "private"
-                    ? `${durationPrice} diamond / ${durationMinutes} daqiqa`
-                    : `${durationPrice} diamond / ${durationMinutes} daqiqa; mehmon: ${selected.openEntryFee} diamond`;
+            fee.textContent = selected
+                ? `${Number(selected.purchasePrice)} diamond / 24 soat`
+                : "—";
         }
 
-        const validDuration = durationPrice !== undefined;
-        const hasRequiredInvitee = mode !== "private" || state.selectedInvitees.length > 0;
+        const hasRequiredInvitee = state.selectedInvitees.length > 0;
 
         if (submit) {
-            submit.disabled = !selected || !validDuration || !hasRequiredInvitee;
+            submit.disabled = !selected || !hasRequiredInvitee;
         }
 
         const maxInvitees = selected ? Math.max(0, selected.capacity - 1) : 0;
@@ -571,13 +531,40 @@
             );
 
             const disabled = !user.hasTelegram || selected;
+            const name = user.name || "Foydalanuvchi";
+            const initial = escapeHTML(name.trim().charAt(0).toUpperCase() || "F");
+            const location = user.district || user.region || "";
+            const age = user.age !== null && user.age !== undefined &&
+                Number.isFinite(Number(user.age))
+                ? Number(user.age)
+                : null;
+
+            const details = [
+                location,
+                age !== null ? age + " yosh" : ""
+            ].filter(Boolean).map(escapeHTML).join(" · ");
+
+            const avatarUrl = user.avatar
+                ? API_BASE.replace(/\/$/, "") + user.avatar
+                : "";
 
             return `
                 <div class="lr-invite-user">
-                    <div class="lr-invite-user-info">
-                        <strong>${escapeHTML(user.name || user.username)}</strong>
-                        <small>@${escapeHTML(user.username || "")}</small>
-                        <small>${user.hasTelegram ? "Telegram ulangan" : "Telegram ulanmagan"}</small>
+                    <div class="lr-invite-user-profile">
+                        <div class="lr-invite-avatar">
+                            <img
+                                src="${escapeHTML(avatarUrl)}"
+                                alt=""
+                                loading="lazy"
+                                onerror="this.hidden=true;this.nextElementSibling.hidden=false"
+                                ${avatarUrl ? "" : "hidden"}
+                            >
+                            <span ${avatarUrl ? "hidden" : ""}>${initial}</span>
+                        </div>
+                        <div class="lr-invite-user-info">
+                            <strong>${escapeHTML(name)}</strong>
+                            <small>${details || "Profil ma'lumotlari"}</small>
+                        </div>
                     </div>
                     <button
                         type="button"
@@ -585,7 +572,8 @@
                         data-action="add-invitee"
                         data-id="${escapeHTML(user._id)}"
                         ${disabled ? "disabled" : ""}
-                    >${selected ? "Tanlangan" : user.hasTelegram ? "Tanlash" : "Telegram kerak"}</button>
+                        title="${!user.hasTelegram ? "Telegram akkaunti ulanmagan" : ""}"
+                    >${selected ? "Tanlangan" : user.hasTelegram ? "Taklif qilish" : "Telegram kerak"}</button>
                 </div>
             `;
         }).join("");
@@ -652,14 +640,13 @@
 
     async function purchaseRoom() {
         const submit = document.getElementById("lrCreateSubmit");
-        const mode = mount.querySelector('input[name="roomMode"]:checked')?.value || "open";
 
         if (!state.selectedRoomTypeCode) {
             toast("Avval xona tarifini tanlang.", true);
             return;
         }
 
-        if (mode === "private" && state.selectedInvitees.length === 0) {
+        if (state.selectedInvitees.length === 0) {
             toast("Yopiq xona yaratish uchun kamida bitta foydalanuvchini taklif qiling.", true);
             updatePurchaseSummary();
             return;
@@ -667,11 +654,7 @@
 
         const payload = {
             roomTypeCode: state.selectedRoomTypeCode,
-            roomMode: mode,
-            durationMinutes: Number(state.selectedDurationMinutes),
-            inviteeIds: mode === "private"
-                ? state.selectedInvitees.map(user => user._id)
-                : []
+            inviteeIds: state.selectedInvitees.map(user => user._id)
         };
 
         if (submit) {
@@ -698,7 +681,6 @@
             state.selectedInvitees = [];
             state.inviteeResults = [];
             state.selectedRoomTypeCode = "";
-            state.selectedDurationMinutes = 5;
 
             document.getElementById("lrCreateForm").reset();
             document.getElementById("lrCreatePanel").hidden = true;
@@ -706,12 +688,10 @@
             const sent = (result.telegramResults || []).filter(item => item.sent).length;
             const failed = (result.telegramResults || []).filter(item => !item.sent).length;
 
-            if (mode === "private" && failed) {
+            if (failed) {
                 toast(`Xona xarid qilindi. Telegram taklifnomalari: ${sent} ta yuborildi, ${failed} tasi yuborilmadi.`, true);
-            } else if (mode === "private") {
-                toast(`Yopiq xona xarid qilindi. ${sent} ta taklifnoma yuborildi.`);
             } else {
-                toast("Ochiq xona xarid qilindi.");
+                toast(`Yopiq xona xarid qilindi. ${sent} ta taklifnoma yuborildi.`);
             }
 
             await loadCatalog();
@@ -761,8 +741,8 @@
             const id = roomId(room);
             const ownerUser = room.ownerId || {};
             const owner = ownerUser.name || ownerUser.username || "Xona egasi";
-            const privateRoom = room.roomMode === "private" || room.isPrivate;
-            const mode = privateRoom ? "🔒 Yopiq xona" : "🔓 Ochiq xona";
+            const privateRoom = true;
+            const mode = "🔒 Yopiq xona";
             const capacity = Math.max(1, Number(room.maxVideoParticipants) || 4);
             const occupied = Number(room.activeVideoCount || 0);
             const freeSeats = Math.max(0, capacity - occupied);
@@ -780,7 +760,7 @@
                 ? '<span class="lr-room-full-label" aria-disabled="true">Band</span>'
                 : '<button class="lr-primary-btn" data-action="open-room" data-id="' +
                   escapeHTML(id) + '">' +
-                  (privateRoom ? "Taklifnomani ochish" : "Xonani ochish") +
+                  "Taklifnomani ochish" +
                   '</button>';
 
             return '<article class="lr-room-card">' +
@@ -809,14 +789,8 @@
                     '<span class="lr-chip lr-free-seats">' +
                         freeSeats + ' ta bo‘sh joy</span>' +
                     '<span class="lr-chip">' + escapeHTML(mode) + '</span>' +
-                    (room.hasPaid
-                        ? '<span class="lr-paid-badge"><i class="fa-solid fa-circle-check"></i> To‘langan</span>'
-                        : '') +
-                    (!privateRoom && room.expiresAt
-                        ? '<span class="lr-chip lr-room-countdown" data-room-countdown ' +
-                          'data-room-id="' + escapeHTML(id) + '" ' +
-                          'data-expires-at="' + escapeHTML(room.expiresAt) + '">' +
-                          escapeHTML(formatRoomRemaining(room.expiresAt)) + '</span>'
+                    (room.expiresAt
+                        ? '<span class="lr-chip">24 soatlik xona</span>'
                         : '') +
                 '</div>' +
                 '<div class="lr-room-actions">' + roomAction + '</div>' +
@@ -861,7 +835,7 @@
             track.attach(video);
             video.autoplay = true;
             video.playsInline = true;
-            video.muted = isLocal || Boolean(video.closest(".lr-open-room-card"));
+            video.muted = isLocal;
             video.play().catch(() => {});
             video.closest(".lr-seat")?.classList.add("has-video");
             return;
@@ -1276,18 +1250,7 @@
 
         const result = await api(`/${encodeURIComponent(id)}`);
 
-        // Ochiq xona egasi va avval to'lagan mehmon avtomatik qayta ulanadi.
-        if (
-            !result.isParticipant &&
-            result.room?.roomMode === "open" &&
-            (
-                result.isOwner ||
-                (result.hasPaid && result.room?.status !== "full")
-            )
-        ) {
-            await joinRoom(id);
-            return;
-        }
+        // Yopiq xonaga faqat taklifnoma orqali kiriladi — avtomatik qo'shilish yo'q.
 
         state.currentRoomId = String(id);
         state.isParticipant = Boolean(result.isParticipant);
@@ -1322,10 +1285,8 @@
         const room = result.room;
         const participants = result.participants || [];
         const isParticipant = Boolean(result.isParticipant);
-        const owner = Boolean(result.isOwner) || isOwner(room, participants);
-        const hasPaid = Boolean(result.hasPaid);
         const id = roomId(room);
-        const privateRoom = room.roomMode === "private" || room.isPrivate;
+        const privateRoom = true;
 
         const maxVideoParticipants = Math.max(
             1,
@@ -1411,7 +1372,7 @@
                 <button class="lr-secondary-btn lr-danger" data-action="leave">
                     Xonadan chiqish
                 </button>`;
-        } else if (privateRoom && result.isInvited) {
+        } else if (result.isInvited) {
             accessActions = `
                 <p class="lr-access-pending">
                     Telegram orqali yuborilgan kodni kiriting. Shu xona faol ekan, undan qayta foydalanishingiz mumkin.
@@ -1419,36 +1380,13 @@
                 <button class="lr-primary-btn" data-action="join-private" data-id="${escapeHTML(id)}">
                     Taklif kodi bilan kirish
                 </button>`;
-        } else if (privateRoom) {
-            accessActions = `
-                <p class="lr-access-pending">Bu yopiq xona uchun sizda taklifnoma yo‘q.</p>`;
-        } else if (owner) {
-            accessActions = `
-                <button class="lr-primary-btn" data-action="join-room" data-id="${escapeHTML(id)}">
-                    Xonaga bepul qayta kirish
-                </button>`;
-        } else if (room.status === "full") {
-            accessActions = `
-                <p class="lr-access-pending">Bu xona to‘lgan. Hozircha yangi qatnashchi qabul qilinmaydi.</p>`;
-        } else if (hasPaid) {
-            accessActions = `
-                <span class="lr-paid-badge"><i class="fa-solid fa-circle-check"></i> To‘langan</span>
-                <button class="lr-primary-btn" data-action="join-room" data-id="${escapeHTML(id)}">
-                    Qayta kirish
-                </button>`;
         } else {
             accessActions = `
-                <button class="lr-primary-btn" data-action="join-room" data-id="${escapeHTML(id)}">
-                    ${Number(room.openEntryFee || 0)} diamond to‘lab kirish
-                </button>`;
+                <p class="lr-access-pending">Bu yopiq xona uchun sizda taklifnoma yo‘q.</p>`;
         }
 
-        const openRoomCardClass = !privateRoom && isParticipant
-            ? " lr-open-room-card" : "";
-        const seatGridClass = " lr-capacity-" + maxVideoParticipants +
-            (!privateRoom && isParticipant
-                ? " lr-open-seat-grid lr-open-capacity-" + maxVideoParticipants
-                : "");
+        const openRoomCardClass = "";
+        const seatGridClass = " lr-capacity-" + maxVideoParticipants;
 
         const liveContent = isParticipant ? `
             <div class="lr-room-meta">
@@ -1465,9 +1403,7 @@
             </div>
         ` : `
             <p class="lr-access-pending">
-                ${privateRoom
-                    ? "🔒 Yopiq xona. Kirish uchun shaxsiy taklif kodi kerak."
-                    : "Ochiq xonaga kirish uchun kirish to‘lovini tasdiqlang."}
+                🔒 Yopiq xona. Kirish uchun shaxsiy taklif kodi kerak.
             </p>`;
 
         document.getElementById("lrRoomDetail").innerHTML = `
@@ -1479,32 +1415,13 @@
                         <p class="lr-detail-description">
                             Xona raqami: <strong>${escapeHTML(room.roomNumber || "—")}</strong>
                         </p>
-                        ${!privateRoom && room.expiresAt ? `
-                            <p class="lr-room-countdown"
-                                data-room-countdown
-                                data-room-id="${escapeHTML(id)}"
-                                data-expires-at="${escapeHTML(room.expiresAt)}">${escapeHTML(formatRoomRemaining(room.expiresAt))}</p>
-                        ` : ""}
+                        ${room.expiresAt ? `<p class="lr-detail-description">Xona yaratilgan vaqtdan boshlab 24 soat faol.</p>` : ""}
                     </div>
-                    <span class="lr-chip">${privateRoom ? "🔒 Yopiq xona" : "🔓 Ochiq xona"}</span>
+                    <span class="lr-chip">🔒 Yopiq xona</span>
                 </div>
                 ${liveContent}
                 <div class="lr-detail-actions">${accessActions}</div>
             </div>`;
-    }
-
-    async function joinRoom(id) {
-        const result = await api(`/${encodeURIComponent(id)}/join`, {
-            method: "POST"
-        });
-
-        const newBalance = Number(result.balance);
-        if (Number.isFinite(newBalance) && newBalance >= 0 && Number.isSafeInteger(Math.round(newBalance * 10))) {
-            window.chatMeUpdateWalletBalance?.(newBalance);
-        }
-
-        toast("Ochiq xonaga qo‘shildingiz.");
-        await openRoom(id);
     }
 
     async function joinPrivateRoom(id, code) {

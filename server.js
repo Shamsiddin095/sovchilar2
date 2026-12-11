@@ -32,7 +32,6 @@ import { Wallet, WalletTransaction } from "./modules/live-rooms/wallet.model.js"
 import { PlatformRevenue } from "./modules/live-rooms/platform-revenue.model.js";
 import { RoomType, seedDefaultRoomTypes } from "./modules/live-rooms/room-type.model.js";
 import { LiveRoom } from "./modules/live-rooms/live-rooms.model.js";
-import { deleteLiveKitRoomIfExists } from "./modules/live-rooms/livekit-cleanup.js";
 
 // ES Module uchun __dirname muqobili
 const __filename = fileURLToPath(import.meta.url);
@@ -135,7 +134,25 @@ let roomCatalogSeedPromise = null;
 
 async function ensureRoomCatalog() {
     if (!roomCatalogSeedPromise) {
-        roomCatalogSeedPromise = seedDefaultRoomTypes().catch(error => {
+        roomCatalogSeedPromise = (async () => {
+            await seedDefaultRoomTypes();
+
+            // Eski daqiqalik muddatli faol xonalarni ham yaratilgan vaqtidan
+            // boshlab 24 soatlik yagona qoidaga o'tkazish.
+            await LiveRoom.updateMany(
+                { status: { $in: ["active", "full"] } },
+                [
+                    {
+                        $set: {
+                            startedAt: { $ifNull: ["$startedAt", "$createdAt"] },
+                            expiresAt: { $add: ["$createdAt", 24 * 60 * 60 * 1000] }
+                        }
+                    },
+                    { $unset: "durationMinutes" }
+                ],
+                { updatePipeline: true }
+            );
+        })().catch(error => {
             roomCatalogSeedPromise = null;
             throw error;
         });
@@ -5024,89 +5041,7 @@ app.get(
 );
 
 
-app.get(
-    "/api/cron/live-room-expiry",
-    asyncHandler(async (req, res) => {
-        const cronSecret = process.env.CRON_SECRET;
 
-        if (!cronSecret) {
-            return sendError(res, 503, "CRON_SECRET sozlanmagan.");
-        }
-
-        if (req.headers.authorization !== `Bearer ${cronSecret}`) {
-            return sendError(res, 401, "Ruxsat berilmagan.");
-        }
-
-        const now = new Date();
-
-        const expiredRooms = await LiveRoom.find({
-            roomMode: "open",
-            status: { $in: ["active", "full"] },
-            expiresAt: { $ne: null, $lte: now }
-        })
-            .select("_id")
-            .sort({ expiresAt: 1 })
-            .limit(100)
-            .lean();
-
-        let expired = 0;
-        let deleted = 0;
-        let failed = 0;
-
-        for (const room of expiredRooms) {
-            try {
-                const result = await liveRoomsService.expireRoomIfDue(room._id);
-
-                if (result.ended) {
-                    expired++;
-                    io.to(`live-room:${room._id}`).emit("live-room:ended", {
-                        roomId: String(room._id)
-                    });
-                }
-            } catch (error) {
-                failed++;
-                console.error(
-                    "[LIVE ROOM EXPIRY] Xonani yakunlash xatosi:",
-                    String(room._id),
-                    error
-                );
-            }
-        }
-
-        const roomsToDelete = await LiveRoom.find({
-            roomMode: "open",
-            status: "ended",
-            expiresAt: { $ne: null, $lte: now },
-            liveKitDeletedAt: null
-        })
-            .select("_id")
-            .sort({ expiresAt: 1 })
-            .limit(100)
-            .lean();
-
-        for (const room of roomsToDelete) {
-            try {
-                await deleteLiveKitRoomIfExists(room._id);
-                deleted++;
-            } catch (error) {
-                failed++;
-                console.error(
-                    "[LIVE ROOM EXPIRY] LiveKit o'chirish xatosi:",
-                    String(room._id),
-                    error
-                );
-            }
-        }
-
-        return res.json({
-            success: true,
-            scanned: expiredRooms.length + roomsToDelete.length,
-            expired,
-            liveKitDeleted: deleted,
-            failed
-        });
-    })
-);
 
 app.use((req, res) => {
     res.status(404).json({

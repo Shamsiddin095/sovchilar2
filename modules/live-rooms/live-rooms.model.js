@@ -46,8 +46,8 @@ const liveRoomSchema = new Schema({
 
     roomMode: {
         type: String,
-        enum: ["open", "private"],
-        default: "open",
+        enum: ["private"],
+        default: "private",
         index: true
     },
 
@@ -122,7 +122,7 @@ const liveRoomSchema = new Schema({
 
     isPrivate: {
         type: Boolean,
-        default: false
+        default: true
     },
 
     status: {
@@ -130,12 +130,6 @@ const liveRoomSchema = new Schema({
         enum: ["active", "full", "ended"],
         default: "active",
         index: true
-    },
-
-    durationMinutes: {
-        type: Number,
-        min: 1,
-        default: null
     },
 
     startedAt: {
