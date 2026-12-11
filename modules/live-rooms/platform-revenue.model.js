@@ -42,8 +42,7 @@ const platformRevenueSchema = new Schema({
     participantId: {
         type: Schema.Types.ObjectId,
         ref: "LiveRoomParticipant",
-        required: false,
-        default: null,
+        required: true,
         index: true
     },
 
@@ -57,8 +56,7 @@ const platformRevenueSchema = new Schema({
     guestId: {
         type: Schema.Types.ObjectId,
         ref: "User",
-        required: false,
-        default: null,
+        required: true,
         index: true
     },
 

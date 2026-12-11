@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { AccessToken } from "livekit-server-sdk";
+import { deleteLiveKitRoomIfExists } from "./livekit-cleanup.js";
 
 import {
     validatePurchaseRoom,
@@ -118,14 +119,9 @@ export function createLiveRoomsController(service, io) {
                     userId: getUserId(req)
                 });
 
-                for (const expiredRoomId of result.expiredRoomIds || []) {
-                    emitRoomEnded(io, expiredRoomId);
-                }
-
-                const { expiredRoomIds, ...response } = result;
                 return res.json({
                     success: true,
-                    ...response
+                    ...result
                 });
             } catch (error) {
                 return sendError(res, error);
@@ -201,6 +197,26 @@ export function createLiveRoomsController(service, io) {
                     token,
                     role: participant.role,
                     canPublish
+                });
+            } catch (error) {
+                return sendError(res, error);
+            }
+        },
+
+        joinRoom: async (req, res) => {
+            try {
+                validateParamId(req.params.roomId, "Xona");
+
+                const result = await service.joinRoom(
+                    req.params.roomId,
+                    getUserId(req)
+                );
+
+                emitParticipantsUpdated(io, req.params.roomId);
+
+                return res.json({
+                    success: true,
+                    ...result
                 });
             } catch (error) {
                 return sendError(res, error);
@@ -289,6 +305,7 @@ export function createLiveRoomsController(service, io) {
 
                 if (result.ended) {
                     emitRoomEnded(io, req.params.roomId);
+                    await deleteLiveKitRoomIfExists(req.params.roomId);
                 }
 
                 return res.json({

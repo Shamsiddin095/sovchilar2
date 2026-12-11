@@ -8,10 +8,19 @@ const purchaseRoomSchema = Joi.object({
         .required(),
 
     roomMode: Joi.string()
-        .valid("private")
-        .optional(),
+        .valid("open", "private")
+        .required(),
 
-    inviteeIds: Joi.array().items(objectId).unique().min(1).max(5).required()
+    durationMinutes: Joi.number()
+        .integer()
+        .valid(1, 5, 10, 15, 30, 45, 60)
+        .required(),
+
+    inviteeIds: Joi.when("roomMode", {
+        is: "private",
+        then: Joi.array().items(objectId).unique().min(1).max(5).required(),
+        otherwise: Joi.array().items(objectId).unique().max(5).default([])
+    })
 }).unknown(false);
 
 const joinPrivateSchema = Joi.object({

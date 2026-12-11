@@ -3,9 +3,9 @@ import mongoose from "mongoose";
 const { Schema } = mongoose;
 
 export const DEFAULT_ROOM_TYPES = [
-    { code: "lyuks_2", name: "Lyuks", capacity: 2, purchasePrice: 3, privateRoomFee: 1, sortOrder: 1 },
-    { code: "komfort_4", name: "Komfort", capacity: 4, purchasePrice: 2, privateRoomFee: 1, sortOrder: 2 },
-    { code: "start_6", name: "Start", capacity: 6, purchasePrice: 1, privateRoomFee: 1, sortOrder: 3 }
+    { code: "lyuks_2", name: "Lyuks", capacity: 2, openEntryFee: 4, privateRoomFee: 1, durationMinutes: 60, sortOrder: 1 },
+    { code: "komfort_4", name: "Komfort", capacity: 4, openEntryFee: 3, privateRoomFee: 1, durationMinutes: 60, sortOrder: 2 },
+    { code: "start_6", name: "Start", capacity: 6, openEntryFee: 2, privateRoomFee: 1, durationMinutes: 60, sortOrder: 3 }
 ];
 
 const roomTypeSchema = new Schema({
@@ -26,21 +26,21 @@ const roomTypeSchema = new Schema({
         min: 2,
         max: 6
     },
-    purchasePrice: {
-        type: Number,
-        required: true,
-        min: 0.1,
-        default: 1
-    },
     openEntryFee: {
         type: Number,
-        default: 0,
-        min: 0
+        required: true,
+        min: 1
     },
     privateRoomFee: {
         type: Number,
         required: true,
         min: 1
+    },
+    durationMinutes: {
+        type: Number,
+        required: true,
+        min: 1,
+        default: 30
     },
     sortOrder: {
         type: Number,
@@ -74,10 +74,8 @@ export async function seedDefaultRoomTypes() {
                 },
                 $unset: {
                     entryFee: "",
-                    openEntryFee: "",
                     paymentMode: "",
-                    durationPolicy: "",
-                    durationMinutes: ""
+                    durationPolicy: ""
                 }
             },
             upsert: true

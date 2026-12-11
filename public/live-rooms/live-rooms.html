@@ -26,7 +26,7 @@
         <div class="lr-hero-content">
             <span class="lr-eyebrow">CHATME LIVE</span>
             <h2>Yangi tanishuvlar,<br>jonli muloqotlar.</h2>
-            <p>Yopiq xona yarating va do‘stlaringizni taklif qiling.</p>
+            <p>Ochiq xonaga qo‘shiling yoki o‘z davrangizni yarating.</p>
             <button class="lr-primary-btn" type="button" data-action="show-create">
                 <i class="fa-solid fa-plus"></i>
                 Xona yaratish
@@ -44,7 +44,7 @@
             <div>
                 <span class="lr-eyebrow">YANGI XONA</span>
                 <h2>Xona sozlamalari</h2>
-                <p>Tarifni tanlang va ishtirokchilarni taklif qiling.</p>
+                <p>Tarif va xona turini tanlang.</p>
             </div>
             <button class="lr-icon-btn" type="button" data-action="hide-create" aria-label="Yopish">
                 <i class="fa-solid fa-xmark"></i>
@@ -68,20 +68,38 @@
             </div>
 
             <div class="lr-form-block">
-                <h3>2. Xona turi</h3>
+                <h3>2. Xona turini tanlang</h3>
                 <div class="lr-mode-grid">
-                    <div class="lr-mode-option selected">
+                    <label class="lr-mode-option">
+                        <input type="radio" name="roomMode" value="open" checked>
+                        <span class="lr-mode-content">
+                            <i class="fa-solid fa-earth-asia"></i>
+                            <strong>Ochiq xona</strong>
+                            <small>Hamma foydalanuvchilar xonani ko‘rib, qo‘shilishi mumkin.</small>
+                        </span>
+                    </label>
+
+                    <label class="lr-mode-option">
+                        <input type="radio" name="roomMode" value="private">
                         <span class="lr-mode-content">
                             <i class="fa-solid fa-lock"></i>
                             <strong>Yopiq xona</strong>
                             <small>Faqat taklif qilingan foydalanuvchilar kira oladi.</small>
                         </span>
-                    </div>
+                    </label>
                 </div>
             </div>
 
-            <div class="lr-form-block" id="lrInviteBlock">
-                <h3>3. Ishtirokchilarni taklif qiling</h3>
+            <div class="lr-form-block" id="lrDurationBlock">
+                <h3>3. Xona davomiyligi</h3>
+                <p class="lr-form-hint">Xona ishlash vaqtini tanlang.</p>
+                <select id="lrDurationMinutes" class="lr-duration-select">
+                    <option value="">Davomiylikni tanlang</option>
+                </select>
+            </div>
+
+            <div class="lr-form-block" id="lrInviteBlock" hidden>
+                <h3>4. Ishtirokchilarni taklif qiling</h3>
                 <p class="lr-form-hint">Foydalanuvchi nomi orqali qidiring.</p>
                 <input id="lrInviteSearch" class="lr-invite-search" type="search"
                     placeholder="Username kiriting..." autocomplete="off">
@@ -120,7 +138,7 @@
             </div>
 
             <p class="lr-form-hint lr-purchase-note">
-                Har bir xona xarid qilingan vaqtdan boshlab 24 soat faol bo‘ladi. Xona xaridi 100% platformaga yo‘naltiriladi.
+                Xaridni tasdiqlashdan oldin tanlangan tarif va narxni tekshiring.
             </p>
         </form>
     </section>
@@ -130,7 +148,7 @@
             <div>
                 <span class="lr-eyebrow">HAMJAMIYAT</span>
                 <h2>Jonli xonalar</h2>
-                <p>Sizga tegishli yopiq xonalar.</p>
+                <p>O‘zingizga mos suhbatni tanlang.</p>
             </div>
             <button class="lr-secondary-btn" type="button" data-action="refresh">
                 <i class="fa-solid fa-rotate"></i>

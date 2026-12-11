@@ -16,6 +16,8 @@ export function createLiveRoomsRouter({ service, requireAuth, io }) {
     router.post("/purchase", controller.purchaseRoom);
 
     router.get("/", controller.listRooms);
+
+    router.post("/:roomId/join", controller.joinRoom);
     router.post("/:roomId/join-private", controller.joinPrivateRoom);
     router.post("/:roomId/token", controller.liveKitToken);
     router.post("/:roomId/connection-ready", controller.connectionReady);

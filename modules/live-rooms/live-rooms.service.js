@@ -12,7 +12,6 @@ import {
     LiveRoomInvitation
 } from "./live-rooms.model.js";
 import { PlatformRevenue } from "./platform-revenue.model.js";
-import { deleteLiveKitRoomIfExists } from "./livekit-cleanup.js";
 
 const INVITATION_EXPIRY = new Date("9999-12-31T23:59:59.999Z");
 const VIDEO_SEAT_COUNT = 6;
@@ -69,41 +68,6 @@ export function createLiveRoomsService({
 
         if (!room) {
             throw new LiveRoomError("Xona topilmadi.", 404, "ROOM_NOT_FOUND");
-        }
-
-        if (
-            !session &&
-            ["active", "full"].includes(room.status) &&
-            room.expiresAt &&
-            new Date(room.expiresAt).getTime() <= Date.now()
-        ) {
-            await expireRoomIfDue(room._id);
-            throw new LiveRoomError(
-                "Xona muddati tugagan. Yangi xona tanlang.",
-                410,
-                "ROOM_EXPIRED"
-            );
-        }
-
-        if (
-            session &&
-            ["active", "full"].includes(room.status) &&
-            room.expiresAt &&
-            new Date(room.expiresAt).getTime() <= Date.now()
-        ) {
-            throw new LiveRoomError(
-                "Xona muddati tugagan. Yangi xona tanlang.",
-                410,
-                "ROOM_EXPIRED"
-            );
-        }
-
-        if (room.status === "ended") {
-            throw new LiveRoomError(
-                "Bu xona yakunlangan.",
-                410,
-                "ROOM_ENDED"
-            );
         }
 
         return room;
@@ -272,51 +236,11 @@ export function createLiveRoomsService({
             await session.endSession();
         }
 
-        if (ended) {
-            try {
-                await deleteLiveKitRoomIfExists(roomId);
-            } catch (error) {
-                console.error("[LIVE ROOM EXPIRY] LiveKit cleanup:", error.message);
-            }
-        }
-
         return {
             success: true,
             ended,
             roomId: idOf(roomId)
         };
-    }
-
-    async function expireAllDueRooms() {
-        const now = new Date();
-        const expiredRoomIds = [];
-        const dueRooms = await LiveRoom.find({
-            status: { $in: ["active", "full"] },
-            expiresAt: { $ne: null, $lte: now }
-        }).select("_id").limit(200).lean();
-
-        for (const room of dueRooms) {
-            const result = await expireRoomIfDue(room._id);
-            if (result.ended) expiredRoomIds.push(idOf(room._id));
-        }
-
-        // Oldin yakunlangan, ammo LiveKit'dan o'chirish vaqtida xatolik
-        // bo'lgan xonalar keyingi API so'rovida yana tozalanadi.
-        const roomsPendingLiveKitCleanup = await LiveRoom.find({
-            status: "ended",
-            expiresAt: { $ne: null, $lte: now },
-            liveKitDeletedAt: null
-        }).select("_id").limit(200).lean();
-
-        for (const room of roomsPendingLiveKitCleanup) {
-            try {
-                await deleteLiveKitRoomIfExists(room._id);
-            } catch (error) {
-                console.error("[LIVE ROOM EXPIRY] LiveKit qayta tozalash:", error.message);
-            }
-        }
-
-        return expiredRoomIds;
     }
 
     async function debitWallet({
@@ -396,7 +320,7 @@ export function createLiveRoomsService({
         const [types, wallet] = await Promise.all([
             RoomType.find({ isActive: true })
                 .sort({ sortOrder: 1 })
-                .select("code name capacity purchasePrice privateRoomFee sortOrder")
+                .select("code name capacity openEntryFee privateRoomFee sortOrder")
                 .lean(),
             Wallet.findOne({ userId }).select("balance").lean()
         ]);
@@ -420,7 +344,7 @@ export function createLiveRoomsService({
                 { username: regex }
             ]
         })
-            .select("name username age avatar region district +telegramChatId")
+            .select("name username avatar region district +telegramChatId")
             .limit(40)
             .lean();
 
@@ -448,10 +372,7 @@ export function createLiveRoomsService({
                 _id: idOf(user._id),
                 name: user.name,
                 username: user.username,
-                age: Number.isFinite(Number(user.age)) && user.age !== null && user.age !== ""
-                    ? Number(user.age)
-                    : null,
-                avatar: user.avatar?.data ? `/api/users/${idOf(user._id)}/avatar` : null,
+                avatar: user.avatar || null,
                 region: user.region || "",
                 district: user.district || "",
                 hasTelegram: Boolean(user.telegramChatId)
@@ -473,7 +394,6 @@ export function createLiveRoomsService({
     }
 
     async function purchaseRoom(ownerId, input) {
-        await expireAllDueRooms();
         const roomType = await RoomType.findOne({
             code: input.roomTypeCode,
             isActive: true
@@ -487,10 +407,10 @@ export function createLiveRoomsService({
             );
         }
 
-        const roomMode = "private";
+        const roomMode = input.roomMode === "private" ? "private" : "open";
         const inviteeIds = [...new Set((input.inviteeIds || []).map(idOf))];
 
-        if (inviteeIds.length === 0) {
+        if (roomMode === "private" && inviteeIds.length === 0) {
             throw new LiveRoomError(
                 "Yopiq xona yaratish uchun kamida bitta foydalanuvchini taklif qiling.",
                 400,
@@ -498,7 +418,15 @@ export function createLiveRoomsService({
             );
         }
 
-        if (inviteeIds.length > roomType.capacity - 1) {
+        if (roomMode === "open" && inviteeIds.length) {
+            throw new LiveRoomError(
+                "Ochiq xonaga taklifnoma yuborilmaydi.",
+                400,
+                "OPEN_ROOM_INVITATIONS_NOT_ALLOWED"
+            );
+        }
+
+        if (roomMode === "private" && inviteeIds.length > roomType.capacity - 1) {
             throw new LiveRoomError(
                 `Bu xonaga ko'pi bilan ${roomType.capacity - 1} kishini taklif qilishingiz mumkin.`,
                 400,
@@ -551,7 +479,7 @@ export function createLiveRoomsService({
                 }
 
                 let invitees = [];
-                if (inviteeIds.length) {
+                if (roomMode === "private" && inviteeIds.length) {
                     invitees = await User.find({
                         _id: { $in: inviteeIds },
                         isActive: { $ne: false }
@@ -593,12 +521,23 @@ export function createLiveRoomsService({
                     }
                 }
 
-                const fee = Number(roomType.purchasePrice);
-                if (!Number.isFinite(fee) || fee <= 0) {
+                const durationMinutes = Number(input.durationMinutes);
+                const durationPrices = {
+                    1: 0.3,
+                    5: 1,
+                    10: 4,
+                    15: 8,
+                    30: 12,
+                    45: 16,
+                    60: 22
+                };
+                const fee = durationPrices[durationMinutes];
+
+                if (!Number.isFinite(fee)) {
                     throw new LiveRoomError(
-                        "Xona tarifi narxi noto'g'ri.",
+                        "Xona davomiyligi yoki narxi noto'g'ri.",
                         400,
-                        "INVALID_ROOM_PRICE"
+                        "INVALID_ROOM_DURATION"
                     );
                 }
 
@@ -608,23 +547,11 @@ export function createLiveRoomsService({
                     idempotencyKey: `live-room-purchase:${roomId}`,
                     referenceType: "live_room_purchase",
                     referenceId: roomId,
-                    description: `${roomType.name} yopiq xona xaridi (24 soat)`,
+                    description: roomMode === "open"
+                        ? `${roomType.name} ochiq xona ${durationMinutes} daqiqalik xaridi`
+                        : `${roomType.name} yopiq xona xaridi`,
                     session
                 });
-
-                await PlatformRevenue.create([{
-                    type: "credit",
-                    amount: fee,
-                    idempotencyKey: `live-room-purchase-revenue:${roomId}`,
-                    roomId,
-                    ownerId,
-                    description: `${roomType.name} xona xarididan 100% platforma daromadi`,
-                    metadata: {
-                        purchaseTransactionId: String(debit._id),
-                        roomMode,
-                        purchasePrice: fee
-                    }
-                }], { session });
 
                 const roomData = {
                     _id: roomId,
@@ -634,17 +561,20 @@ export function createLiveRoomsService({
                     description: "",
                     roomTypeCode: roomType.code,
                     roomTypeName: roomType.name,
-                    roomMode: "private",
-                    openEntryFee: 0,
+                    roomMode,
+                    openEntryFee: roomType.openEntryFee,
                     privateRoomFee: roomType.privateRoomFee,
-                    startedAt: new Date(),
-                    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+                    durationMinutes,
+                    startedAt: roomMode === "open" ? new Date() : null,
+                    expiresAt: roomMode === "open"
+                        ? new Date(Date.now() + durationMinutes * 60 * 1000)
+                        : null,
                     purchasePrice: fee,
                     purchaseTransactionId: debit._id,
                     entryMode: "open",
                     maxVideoParticipants: roomType.capacity,
                     maxViewers: 0,
-                    isPrivate: true,
+                    isPrivate: roomMode === "private",
                     status: roomType.capacity === 1 ? "full" : "active"
                 };
 
@@ -670,7 +600,7 @@ export function createLiveRoomsService({
                 room.status = roomType.capacity === 1 ? "full" : "active";
                 await room.save({ session });
 
-                {
+                if (roomMode === "private") {
                     const inviteDocs = [];
 
                     for (const invitee of invitees) {
@@ -742,7 +672,6 @@ export function createLiveRoomsService({
     }
 
     async function listRooms({ page = 1, limit = 20, userId } = {}) {
-        const expiredRoomIds = await expireAllDueRooms();
         const safePage = Math.max(1, Number(page) || 1);
         const safeLimit = Math.min(50, Math.max(1, Number(limit) || 20));
 
@@ -762,12 +691,18 @@ export function createLiveRoomsService({
             ...privateInvitations.map(idOf)
         ])];
 
-        // Faqat yopiq xonalar: foydalanuvchi qatnashchi yoki taklifnomaga ega bo'lsa ko'radi.
         const filter = {
-            roomMode: "private",
-            _id: { $in: privateIds },
-            status: { $in: ["active", "full"] },
-            expiresAt: { $gt: new Date() }
+            $or: [
+                {
+                    roomMode: "open",
+                    status: { $in: ["active", "full"] }
+                },
+                {
+                    roomMode: "private",
+                    _id: { $in: privateIds },
+                    status: { $in: ["active", "full"] }
+                }
+            ]
         };
 
         const [rooms, total] = await Promise.all([
@@ -808,12 +743,31 @@ export function createLiveRoomsService({
         for (const room of rooms) {
             room.activeVideoCount =
                 videoCountMap.get(idOf(room._id)) || 0;
-            room.hasPaid = false;
+        }
+
+        const openRoomIds = rooms
+            .filter(room => room.roomMode === "open")
+            .map(room => room._id);
+
+        const paidRoomIds = userId && openRoomIds.length
+            ? await LiveRoomParticipant.distinct("roomId", {
+                userId,
+                roomId: { $in: openRoomIds },
+                entryFee: { $gt: 0 },
+                debitTransactionId: { $ne: null },
+                refundedAt: null
+            })
+            : [];
+
+        const paidRoomIdSet = new Set(paidRoomIds.map(idOf));
+
+        for (const room of rooms) {
+            room.hasPaid = room.roomMode === "open" &&
+                paidRoomIdSet.has(idOf(room._id));
         }
 
         return {
             rooms,
-            expiredRoomIds,
             pagination: {
                 page: safePage,
                 limit: safeLimit,
@@ -828,10 +782,18 @@ export function createLiveRoomsService({
         const myParticipant = await getActiveParticipant(roomId, userId);
         const isOwner = idOf(room.ownerId) === idOf(userId);
 
-        const hasPaid = false;
+        const hasPaid = room.roomMode === "open" && Boolean(
+            await LiveRoomParticipant.findOne({
+                roomId,
+                userId,
+                entryFee: { $gt: 0 },
+                debitTransactionId: { $ne: null },
+                refundedAt: null
+            }).select("_id").lean()
+        );
 
         let myInvitation = null;
-        if (!myParticipant && !isOwner) {
+        if (room.roomMode === "private" && !myParticipant && !isOwner) {
             myInvitation = await LiveRoomInvitation.findOne({
                 roomId,
                 inviteeId: userId,
@@ -858,7 +820,7 @@ export function createLiveRoomsService({
             .sort({ joinedAt: 1 })
             .lean();
 
-        const invitations = isOwner
+        const invitations = isOwner && room.roomMode === "private"
             ? await LiveRoomInvitation.find({
                 roomId,
                 status: "pending"
@@ -880,8 +842,183 @@ export function createLiveRoomsService({
         };
     }
 
+    async function joinOpenRoom(roomId, userId) {
+        const session = await mongoose.startSession();
+        let participant;
+
+        try {
+            await session.withTransaction(async () => {
+                const room = await getRoom(roomId, session);
+
+                if (room.roomMode !== "open") {
+                    throw new LiveRoomError(
+                        "Bu yopiq xona. Taklif kodi orqali kiring.",
+                        403,
+                        "PRIVATE_ROOM_REQUIRES_INVITATION"
+                    );
+                }
+
+                if (
+                    room.expiresAt &&
+                    new Date(room.expiresAt).getTime() <= Date.now()
+                ) {
+                    throw new LiveRoomError(
+                        "Xona vaqti tugagan. Boshqa faol xonani tanlang.",
+                        410,
+                        "ROOM_EXPIRED"
+                    );
+                }
+
+                const isOwner = idOf(room.ownerId) === idOf(userId);
+
+                const existing = await getActiveParticipant(roomId, userId, session);
+                if (existing) {
+                    participant = existing;
+                    return;
+                }
+
+                if (
+                    room.status !== "active" &&
+                    !(isOwner && room.status === "full")
+                ) {
+                    throw new LiveRoomError(
+                        "Xona to'lgan yoki faol emas.",
+                        409,
+                        "ROOM_NOT_JOINABLE"
+                    );
+                }
+
+                await assertUserHasNoOtherVideo(userId, session);
+
+                const members = await LiveRoomParticipant.find({
+                    roomId,
+                    status: "active"
+                }).select("userId").session(session);
+
+                await assertNotBlocked(
+                    userId,
+                    members.map(item => item.userId),
+                    session
+                );
+
+                const seatNumber = await getNextSeat(room, session, isOwner);
+
+                if (idOf(room.ownerId) === idOf(userId)) {
+                    const previousOwner = await LiveRoomParticipant.findOne({
+                        roomId,
+                        userId,
+                        role: "owner",
+                        status: { $in: ["left", "removed"] }
+                    }).sort({ updatedAt: -1 }).session(session);
+
+                    if (previousOwner) {
+                        previousOwner.status = "active";
+                        previousOwner.seatNumber = seatNumber;
+                        previousOwner.isVideoParticipant = true;
+                        previousOwner.connectionStatus = "pending";
+                        previousOwner.joinedAt = new Date();
+                        previousOwner.leftAt = null;
+                        previousOwner.audioEnabled = false;
+                        previousOwner.videoEnabled = false;
+                        await previousOwner.save({ session });
+                        participant = previousOwner;
+                    } else {
+                        const participantId = new mongoose.Types.ObjectId();
+                        const [created] = await LiveRoomParticipant.create([{
+                            _id: participantId,
+                            roomId,
+                            userId,
+                            role: "owner",
+                            status: "active",
+                            seatNumber,
+                            isVideoParticipant: true,
+                            audioEnabled: false,
+                            videoEnabled: false,
+                            connectionStatus: "pending",
+                            entryFee: 0,
+                            debitTransactionId: null
+                        }], { session });
+                        participant = created;
+                    }
+                } else {
+                const previousPayment = await LiveRoomParticipant.findOne({
+                    roomId,
+                    userId,
+                    status: { $in: ["left", "removed"] },
+                    refundedAt: null,
+                    entryFee: { $gt: 0 },
+                    debitTransactionId: { $ne: null }
+                }).sort({ updatedAt: -1 }).session(session);
+
+                if (previousPayment) {
+                    previousPayment.status = "active";
+                    previousPayment.seatNumber = seatNumber;
+                    previousPayment.isVideoParticipant = true;
+                    previousPayment.connectionStatus = "pending";
+                    previousPayment.joinedAt = new Date();
+                    previousPayment.leftAt = null;
+                    previousPayment.audioEnabled = false;
+                    previousPayment.videoEnabled = false;
+                    await previousPayment.save({ session });
+                    participant = previousPayment;
+                } else {
+                    const participantId = new mongoose.Types.ObjectId();
+                    const fee = room.openEntryFee;
+
+                    const debit = await debitWallet({
+                        userId,
+                        amount: fee,
+                        idempotencyKey: "live-room-entry:" + participantId,
+                        referenceType: "live_room_entry",
+                        referenceId: room._id,
+                        description: String(room.roomTypeName || room.title) + " ochiq xona kirish haqi",
+                        session
+                    });
+
+                    const [created] = await LiveRoomParticipant.create([{
+                        _id: participantId,
+                        roomId,
+                        userId,
+                        role: "speaker",
+                        status: "active",
+                        seatNumber,
+                        isVideoParticipant: true,
+                        connectionStatus: "pending",
+                        entryFee: fee,
+                        debitTransactionId: debit._id
+                    }], { session });
+
+                    participant = created;
+                }
+                }
+
+                await refreshRoomStatus(roomId, session);
+            });
+        } catch (error) {
+            if (isDuplicateError(error)) {
+                throw new LiveRoomError(
+                    "Siz boshqa video xonada qatnashyapsiz yoki xona joyi band.",
+                    409,
+                    "PARTICIPANT_CONFLICT"
+                );
+            }
+            throw error;
+        } finally {
+            await session.endSession();
+        }
+
+        const wallet = await Wallet.findOne({ userId })
+            .select("balance")
+            .lean();
+
+        return {
+            status: "joined",
+            participant,
+            balance: wallet?.balance ?? 0
+        };
+    }
+
     async function joinPrivateRoom(roomId, userId, code) {
-        await expireRoomIfDue(roomId);
         const cleanCode = String(code || "").trim();
         if (!/^[a-f0-9]{36}$/i.test(cleanCode)) {
             throw new LiveRoomError(
@@ -1011,8 +1148,11 @@ export function createLiveRoomsService({
         };
     }
 
+    async function joinRoom(roomId, userId) {
+        return joinOpenRoom(roomId, userId);
+    }
+
     async function leaveRoom(roomId, userId) {
-        await expireRoomIfDue(roomId);
         const session = await mongoose.startSession();
         let result;
 
@@ -1064,7 +1204,6 @@ export function createLiveRoomsService({
     }
 
     async function markConnectionReady(roomId, userId) {
-        await expireRoomIfDue(roomId);
         const session = await mongoose.startSession();
 
         try {
@@ -1085,6 +1224,84 @@ export function createLiveRoomsService({
 
                 participant.connectionStatus = "connected";
 
+                const room = await getRoom(roomId, session);
+                const isOwner = idOf(room.ownerId) === idOf(userId);
+
+                // Yopiq xona uchun avvalgi taymer qoidasi saqlanadi.
+                if (
+                    room.roomMode === "private" &&
+                    isOwner &&
+                    !room.startedAt &&
+                    !room.expiresAt
+                ) {
+                    let durationMinutes = Number(room.durationMinutes);
+
+                    if (!Number.isFinite(durationMinutes) || durationMinutes < 1) {
+                        const roomType = await RoomType.findOne({
+                            code: room.roomTypeCode
+                        }).select("durationMinutes").lean();
+
+                        durationMinutes = Number(roomType?.durationMinutes) || 30;
+                    }
+
+                    const now = new Date();
+
+                    room.durationMinutes = durationMinutes;
+                    room.startedAt = now;
+                    room.expiresAt = new Date(
+                        now.getTime() + durationMinutes * 60 * 1000
+                    );
+
+                    await room.save({ session });
+                }
+
+                // Ochiq xona mehmonining to'lovi faqat bir marta taqsimlanadi.
+                if (
+                    room.roomMode === "open" &&
+                    !isOwner &&
+                    Number(participant.entryFee) > 0 &&
+                    !participant.ownerCreditTransactionId &&
+                    !participant.platformRevenueEntryId
+                ) {
+                    const share = Number(
+                        (Number(participant.entryFee) / 2).toFixed(1)
+                    );
+
+                    const ownerCredit = await creditWallet({
+                        userId: room.ownerId,
+                        amount: share,
+                        idempotencyKey: "live-room-owner-share:" + participant._id,
+                        referenceType: "live_room_owner_share",
+                        referenceId: participant._id,
+                        description: "Ochiq xona mehmon to'lovidan 50 foiz xona egasi ulushi",
+                        type: "credit",
+                        metadata: {
+                            roomId: idOf(room._id),
+                            guestId: idOf(userId)
+                        },
+                        session
+                    });
+
+                    const [platformEntry] = await PlatformRevenue.create([{
+                        type: "credit",
+                        amount: share,
+                        idempotencyKey: "live-room-platform-share:" + participant._id,
+                        roomId: room._id,
+                        participantId: participant._id,
+                        ownerId: room.ownerId,
+                        guestId: userId,
+                        description: "Ochiq xona mehmon to'lovidan 50 foiz platforma ulushi",
+                        metadata: {
+                            entryFee: participant.entryFee
+                        }
+                    }], { session });
+
+                    participant.ownerCreditAmount = share;
+                    participant.platformRevenueAmount = share;
+                    participant.ownerCreditTransactionId = ownerCredit._id;
+                    participant.platformRevenueEntryId = platformEntry._id;
+                }
+
                 await participant.save({ session });
             });
         } finally {
@@ -1098,12 +1315,11 @@ export function createLiveRoomsService({
             connected: true,
             startedAt: latestRoom.startedAt || null,
             expiresAt: latestRoom.expiresAt || null,
-            validityHours: 24
+            durationMinutes: latestRoom.durationMinutes || null
         };
     }
 
     async function markConnectionFailed(roomId, userId) {
-        await expireRoomIfDue(roomId);
         const session = await mongoose.startSession();
         let refunded = false;
         let ended = false;
@@ -1136,7 +1352,8 @@ export function createLiveRoomsService({
 
                 if (ownerFailed && room.purchaseTransactionId) {
                     const refundAmount = Number(
-                        room.purchasePrice || room.privateRoomFee || 0
+                        room.purchasePrice ||
+                        (room.roomMode === "private" ? room.privateRoomFee : 0)
                     );
 
                     if (refundAmount > 0) {
@@ -1147,35 +1364,31 @@ export function createLiveRoomsService({
                                 "live-room-refund:" + room.purchaseTransactionId,
                             referenceType: "live_room_purchase_refund",
                             referenceId: room._id,
-                            description: "Yopiq Live Room ulanish xatosi uchun xarid qaytarimi",
+                            description: room.roomMode === "open"
+                                ? "Ochiq Live Room ulanish xatosi uchun xarid qaytarimi"
+                                : "Yopiq Live Room ulanish xatosi uchun xarid qaytarimi",
                             session
                         });
 
-                        const purchaseRevenue = await PlatformRevenue.findOne({
-                            idempotencyKey: "live-room-purchase-revenue:" + room._id
-                        }).session(session);
-
-                        if (purchaseRevenue) {
-                            await PlatformRevenue.create([{
-                                type: "reversal",
-                                amount: refundAmount,
-                                idempotencyKey: "live-room-purchase-reversal:" + room._id,
-                                roomId: room._id,
-                                ownerId: room.ownerId,
-                                originalEntryId: purchaseRevenue._id,
-                                description: "Live Room xaridi qaytarilgani sababli platforma daromadi bekor qilindi",
-                                metadata: {
-                                    refundTransactionId: String(room.purchaseTransactionId),
-                                    reason: "owner_connection_failed"
-                                }
-                            }], { session });
-                        }
-
                         refunded = true;
                     }
-                }
+                } else if (
+                    participant.entryFee > 0 &&
+                    participant.debitTransactionId
+                ) {
+                    await creditWallet({
+                        userId,
+                        amount: participant.entryFee,
+                        idempotencyKey:
+                            "live-room-refund:" + participant.debitTransactionId,
+                        referenceType: "live_room_entry_refund",
+                        referenceId: participant._id,
+                        description: "Live Rooms ulanish xatosi uchun kirish to'lovi qaytarimi",
+                        session
+                    });
 
-                // Yopiq xonada kirish to'lovi yo'q, shuning uchun mehmonlarga qaytariladigan summa bo'lmaydi.
+                    refunded = true;
+                }
 
                 participant.connectionStatus = "failed";
                 participant.status = "left";
@@ -1237,6 +1450,18 @@ export function createLiveRoomsService({
             throw new LiveRoomError("Bu xona faol emas.", 410, "ROOM_ENDED");
         }
 
+        if (
+            room.roomMode === "open" &&
+            room.expiresAt &&
+            new Date(room.expiresAt).getTime() <= Date.now()
+        ) {
+            throw new LiveRoomError(
+                "Xona vaqti tugagan. Qayta ulanish mumkin emas.",
+                410,
+                "ROOM_EXPIRED"
+            );
+        }
+
         const participant = await getActiveParticipant(roomId, userId);
         if (!participant) {
             throw new LiveRoomError(
@@ -1257,6 +1482,7 @@ export function createLiveRoomsService({
         getRoomDetails,
         expireRoomIfDue,
         getLiveKitParticipant,
+        joinRoom,
         joinPrivateRoom,
         leaveRoom,
         markConnectionReady,

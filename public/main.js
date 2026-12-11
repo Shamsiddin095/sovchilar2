@@ -75,48 +75,90 @@ document.addEventListener(
 );
 
 let pushNotificationsInitialized = false;
+let pushListenersRegistered = false;
+let pushRegistrationInProgress = false;
+let pendingPushToken = "";
+let devicePushToken = "";
+let pushTokenSyncedForUserId = "";
+let pushTokenSyncInProgress = false;
+
+async function syncPendingPushToken() {
+    if (!Capacitor.isNativePlatform() || !state.isAuthenticated || !state.currentUser) return false;
+    const token = pendingPushToken || devicePushToken;
+    const userId = String(state.currentUser.id || state.currentUser._id || "");
+    if (!token || !userId || pushTokenSyncInProgress) return false;
+    if (pushTokenSyncedForUserId === userId && !pendingPushToken) return true;
+
+    pushTokenSyncInProgress = true;
+    try {
+        await apiRequest("/api/push-token", {
+            method: "POST",
+            body: { token }
+        });
+        console.log("[FCM] Token joriy hisobga saqlandi.");
+        devicePushToken = token;
+        pendingPushToken = "";
+        pushTokenSyncedForUserId = userId;
+        return true;
+    } catch (error) {
+        pendingPushToken = token;
+        console.error("[FCM] Tokenni serverga saqlash xatosi; keyin qayta uriniladi:", error);
+        return false;
+    } finally {
+        pushTokenSyncInProgress = false;
+    }
+}
 
 async function initializePushNotifications() {
-    if (!Capacitor.isNativePlatform()) return;
-    if (!state.isAuthenticated || !state.currentUser) return;
-    if (pushNotificationsInitialized) return;
-
-    pushNotificationsInitialized = true;
+    if (!Capacitor.isNativePlatform() || !state.isAuthenticated || !state.currentUser) return;
+    if (pushNotificationsInitialized) {
+        void syncPendingPushToken();
+        return;
+    }
+    if (pushRegistrationInProgress) return;
+    pushRegistrationInProgress = true;
 
     try {
-        await PushNotifications.addListener("registration", async (token) => {
-            console.log("FCM token olindi.");
-            try {
-                await apiRequest("/api/push-token", {
-                    method: "POST",
-                    body: { token: token.value }
-                });
-                console.log("Push token serverga saqlandi.");
-            } catch (error) {
-                console.error("Push tokenni saqlash xatosi:", error);
-            }
-        });
+        if (!pushListenersRegistered) {
+            await PushNotifications.addListener("registration", async token => {
+                devicePushToken = String(token?.value || "");
+                pendingPushToken = devicePushToken;
+                pushTokenSyncedForUserId = "";
+                console.log("[FCM] Qurilma tokeni olindi.");
+                await syncPendingPushToken();
+            });
 
-        await PushNotifications.addListener("registrationError", error => {
-            console.error("FCM registration xatosi:", error);
-        });
+            await PushNotifications.addListener("registrationError", error => {
+                pushNotificationsInitialized = false;
+                console.error("[FCM] Registration xatosi:", error);
+            });
 
-        await PushNotifications.addListener("pushNotificationReceived", notification => {
-            console.log("Push xabar olindi:", notification);
-        });
+            await PushNotifications.addListener("pushNotificationReceived", notification => {
+                console.log("[FCM] Ilova ochiq paytda push keldi:", notification?.data?.type || "notification");
+            });
 
-        await PushNotifications.addListener("pushNotificationActionPerformed", action => {
-            console.log("Push bosildi:", action);
-        });
+            await PushNotifications.addListener("pushNotificationActionPerformed", async action => {
+                const data = action?.notification?.data || {};
+                const senderId = String(data.senderId || "");
+                console.log("[FCM] Push bosildi:", data.type || "notification");
+                if (!senderId) return;
+                if (!getUser(senderId)) {
+                    await loadUsersFromServer();
+                    await loadConversationsFromServer();
+                }
+                if (getUser(senderId)) openChat(senderId);
+            });
+            pushListenersRegistered = true;
+        }
 
         let permission = await PushNotifications.checkPermissions();
-        if (permission.receive === "prompt") {
+        if (permission.receive === "prompt" || permission.receive === "prompt-with-rationale") {
             permission = await PushNotifications.requestPermissions();
         }
 
         if (permission.receive !== "granted") {
             pushNotificationsInitialized = false;
-            console.warn("Bildirishnoma ruxsati berilmagan.");
+            console.warn("[FCM] Bildirishnoma ruxsati berilmagan:", permission.receive);
             return;
         }
 
@@ -130,11 +172,13 @@ async function initializePushNotifications() {
         });
 
         await PushNotifications.register();
-        console.log("FCM ro'yxatdan o'tkazish boshlandi.");
-
+        pushNotificationsInitialized = true;
+        console.log("[FCM] Qurilmani ro'yxatdan o'tkazish chaqirildi.");
     } catch (error) {
         pushNotificationsInitialized = false;
-        console.error("Push ishga tushmadi:", error);
+        console.error("[FCM] Push ishga tushmadi:", error);
+    } finally {
+        pushRegistrationInProgress = false;
     }
 }
 
@@ -178,8 +222,11 @@ function initializeSocketConnection() {
         console.log("Muloq Socket.IO ulandi:", muloqSocket.id);
 
         if (!state.isAuthenticated) return;
-await loadUsersFromServer();
-await loadConversationsFromServer();
+        await Promise.all([
+            loadUsersFromServer(),
+            loadConversationsFromServer(),
+            syncPendingPushToken()
+        ]);
         // Faol suhbat xonasiga qayta ulanamiz
         const selectedUser = getSelectedUser();
 
@@ -263,35 +310,46 @@ await loadConversationsFromServer();
     muloqSocket.on("user:status", data => {
         if (!data || !data.userId) return;
 
-        const user = state.users.find(
-            item => String(item.id) === String(data.userId)
-        );
-
+        const targetId = String(data.userId);
+        state.presenceByUserId[targetId] = {
+            online: Boolean(data.online),
+            lastSeen: data.lastSeen || null
+        };
+        const user = getUser(targetId);
         if (!user) return;
 
-        user.online = Boolean(data.online);
-        user.lastSeen = data.lastSeen || null;
-
-        renderPeople();
+        if (state.users.includes(user)) renderPeople();
         renderChats();
 
         const selectedUser = getSelectedUser();
-
-        if (String(selectedUser?.id) === String(data.userId)) {
-            DOM.chatUserStatus.textContent = user.online
-                ? "Online"
-                : "Offline";
-
+        if (String(selectedUser?.id) === targetId) {
+            DOM.chatUserStatus.textContent = user.online ? "Online" : "Offline";
             DOM.chatOnlineIndicator.hidden = !user.online;
-
             renderProfile(user);
         }
 
-        console.log(
-            "Foydalanuvchi holati o'zgardi:",
-            user.name,
-            user.online ? "ONLINE" : "OFFLINE"
-        );
+        console.log("[PRESENCE] Holat yangilandi:", user.name, user.online ? "ONLINE" : "OFFLINE");
+    });
+
+    // Qayta ulangan zahoti server chat kontaktlarining to'liq statusini yuboradi.
+    muloqSocket.on("presence:snapshot", statuses => {
+        if (!Array.isArray(statuses)) return;
+        statuses.forEach(status => {
+            if (!status?.userId) return;
+            state.presenceByUserId[String(status.userId)] = {
+                online: Boolean(status.online),
+                lastSeen: status.lastSeen || null
+            };
+            const user = getUser(status.userId);
+            if (user) {
+                user.online = Boolean(status.online);
+                user.lastSeen = status.lastSeen || null;
+            }
+        });
+        renderPeople();
+        renderChats();
+        if (getSelectedUser()) renderProfile(getSelectedUser());
+        console.log("[PRESENCE] Dastlabki statuslar olindi:", statuses.length);
     });
 
     // Yangi xabar
@@ -1232,6 +1290,9 @@ const state = {
 users: [],
 
     conversations: [],
+    conversationUsers: [],
+    presenceByUserId: {},
+    unreadUpdatesByConversation: {},
     messages: {},
 selectedMessageIds: [],
 isDeletingMessages: false,
@@ -1256,6 +1317,30 @@ isDeletingMessages: false,
 
     searchQuery: ""
 };
+
+let lastForegroundSyncAt = 0;
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !state.isAuthenticated) return;
+    const now = Date.now();
+    if (now - lastForegroundSyncAt < 2500) return;
+    lastForegroundSyncAt = now;
+
+    if (!muloqSocket?.connected) {
+        initializeSocketConnection();
+    } else {
+        void Promise.all([
+            loadUsersFromServer(),
+            loadConversationsFromServer(),
+            syncPendingPushToken()
+        ]);
+    }
+});
+
+window.addEventListener("pageshow", () => {
+    if (state.isAuthenticated && Capacitor.isNativePlatform()) {
+        void syncPendingPushToken();
+    }
+});
 
 
 /* =========================================================
@@ -1427,10 +1512,15 @@ if (muloqSocket?.connected) {
                     }
                 );
 
-                console.log(
-                    "O'qilgan xabarlar soni:",
-                    readResult.updatedCount ?? 0
-                );
+                if (conversation) conversation.unreadCount = 0;
+                state.unreadUpdatesByConversation ||= {};
+                state.unreadUpdatesByConversation[String(conversation.serverId)] = {
+                    count: 0,
+                    updatedAt: Date.now()
+                };
+                renderChats();
+                saveState();
+                console.log("O'qilgan xabarlar soni:", readResult.updatedCount ?? 0);
 
             } catch (readError) {
                 console.error(
@@ -1692,7 +1782,15 @@ function createId(prefix = "id") {
 
 
 function getUser(userId) {
-    return state.users.find(user => user.id === userId);
+    const targetId = String(userId || "");
+    const user = state.users.find(item => String(item.id) === targetId) ||
+        (state.conversationUsers || []).find(item => String(item.id) === targetId);
+    const presence = state.presenceByUserId?.[targetId];
+    if (user && presence) {
+        user.online = Boolean(presence.online);
+        user.lastSeen = presence.lastSeen || null;
+    }
+    return user;
 }
 
 
@@ -1952,8 +2050,11 @@ async function loadUsersFromServer() {
     }
 
     try {
-        // Oddiy foydalanuvchilarni yuklash
-        const result = await apiRequest("/api/users?limit=50");
+        // Foydalanuvchilar va bloklanganlar ro'yxatini parallel yuklaymiz.
+        const [result, blockedResult] = await Promise.all([
+            apiRequest("/api/users?limit=50"),
+            apiRequest("/api/blocked-users")
+        ]);
 
         const users = Array.isArray(result.users)
             ? result.users
@@ -1966,6 +2067,12 @@ async function loadUsersFromServer() {
         // API foydalanuvchilarini mavjud Socket.IO ro'yxati bilan birlashtirish
         const serverUsers = users
             .map(normalizeUserResponse)
+            .map(user => {
+                const livePresence = state.presenceByUserId?.[user.id];
+                return livePresence
+                    ? { ...user, online: Boolean(livePresence.online), lastSeen: livePresence.lastSeen || null }
+                    : user;
+            })
             .filter(user => String(user.id) !== String(state.currentUser.id));
 
         const mergedUsers = new Map();
@@ -1983,9 +2090,7 @@ async function loadUsersFromServer() {
         state.users = Array.from(mergedUsers.values())
             .filter(user => String(user.id) !== String(state.currentUser.id));
 
-        // MongoDB'dan bloklangan foydalanuvchilarni yuklash
-        const blockedResult = await apiRequest("/api/blocked-users");
-
+        // MongoDB'dan bloklangan foydalanuvchilarni birga kelgan javobdan olamiz.
         const blockedUsers = Array.isArray(blockedResult.users)
             ? blockedResult.users
             : Array.isArray(blockedResult.data?.users)
@@ -2035,6 +2140,7 @@ async function loadConversationsFromServer() {
     }
 
     try {
+        const requestStartedAt = Date.now();
         const result = await apiRequest("/api/conversations");
 
         const conversations = Array.isArray(result.conversations)
@@ -2043,21 +2149,44 @@ async function loadConversationsFromServer() {
                 ? result.data.conversations
                 : [];
 
+        const participantCache = new Map(
+            (state.conversationUsers || []).map(user => [String(user.id), user])
+        );
         state.conversations = conversations.map(item => {
-            const participantIds = (item.participants || [])
-                .map(user => String(user.id || user._id))
-                .filter(Boolean);
+            const participants = (item.participants || [])
+                .filter(Boolean)
+                .map(participant => normalizeUserResponse(participant));
+
+            participants.forEach(participant => {
+                if (!participant.id || participant.id === String(state.currentUser.id)) return;
+                const livePresence = state.presenceByUserId?.[participant.id];
+                if (livePresence) {
+                    participant.online = Boolean(livePresence.online);
+                    participant.lastSeen = livePresence.lastSeen || null;
+                }
+                const previous = participantCache.get(participant.id);
+                participantCache.set(participant.id, previous
+                    ? { ...previous, ...participant }
+                    : participant);
+            });
 
             return {
                 id: String(item.id || item._id),
                 serverId: String(item.id || item._id),
-                participantIds,
+                participantIds: participants.map(user => String(user.id)).filter(Boolean),
                 lastMessage: item.lastMessageText || "",
-                unreadCount: Number(item.unreadCount) || 0,
+                unreadCount: (() => {
+                    const serverUnread = Number(item.unreadCount) || 0;
+                    const socketUpdate = state.unreadUpdatesByConversation?.[String(item.id || item._id)];
+                    return socketUpdate && socketUpdate.updatedAt >= requestStartedAt
+                        ? Number(socketUpdate.count) || 0
+                        : serverUnread;
+                })(),
                 createdAt: item.lastMessageAt || new Date().toISOString(),
-                updatedAt: item.lastMessageAt || new Date().toISOString(),
+                updatedAt: item.lastMessageAt || new Date().toISOString()
             };
         });
+        state.conversationUsers = Array.from(participantCache.values());
 
         renderChats();
         saveState();
@@ -2759,6 +2888,9 @@ async function restoreSession() {
         state.currentUser = null;
         state.isAuthenticated = false;
         state.walletBalance = 0;
+        pushNotificationsInitialized = false;
+        pushTokenSyncedForUserId = "";
+        pendingPushToken = devicePushToken;
 
         updateAuthInterface();
 
@@ -2772,7 +2904,17 @@ async function restoreSession() {
 ========================================================= */
 
 async function handleLogout() {
-  
+
+    try {
+        if (devicePushToken) {
+            await apiRequest("/api/push-token", {
+                method: "DELETE",
+                body: { token: devicePushToken }
+            });
+        }
+    } catch (error) {
+        console.warn("[FCM] Qurilma tokenini eski hisobdan olib tashlash xatosi:", error.message);
+    }
 
     try {
         await apiRequest(APP_CONFIG.endpoints.logout, {
@@ -2789,9 +2931,16 @@ async function handleLogout() {
 
     state.currentUser = null;
     state.walletBalance = 0;
-state.isAuthenticated = false;
-state.selectedUserId = null;
-state.users = [];
+    state.isAuthenticated = false;
+    state.selectedUserId = null;
+    state.users = [];
+    state.conversationUsers = [];
+    state.conversations = [];
+    state.presenceByUserId = {};
+    state.unreadUpdatesByConversation = {};
+    pushNotificationsInitialized = false;
+    pushTokenSyncedForUserId = "";
+    pendingPushToken = devicePushToken;
 
     closeAuthModal();
     closeMobileChat();
@@ -3430,10 +3579,6 @@ function openChat(userId) {
 
     const conversation = getConversation(userId);
 
-    if (conversation) {
-        conversation.unreadCount = 0;
-    }
-
     DOM.welcomeScreen.hidden = true;
     DOM.chatHeader.hidden = false;
 
@@ -3461,6 +3606,11 @@ function openChat(userId) {
     }
 
     saveState();
+
+    if (state.isAuthenticated) {
+        if (!muloqSocket?.connected) initializeSocketConnection();
+        void loadServerMessages(userId);
+    }
 }
 
 
@@ -4082,10 +4232,25 @@ if (isIncoming && !alreadyExists && !isActiveChat) {
     playMessageNotificationSound();
 }
 
-// Faqat yangi kelgan xabar uchun unread hisoblagichni oshiramiz
-if (isIncoming && !alreadyExists && !isActiveChat && conversation) {
-    conversation.unreadCount =
-        (Number(conversation.unreadCount) || 0) + 1;
+// Serverdagi haqiqiy unread qiymatini saqlaymiz; parallel API javobi uni ortga qaytarmaydi.
+if (isIncoming && !alreadyExists) {
+    const authoritativeUnread = Number(rawMessage.unreadCount);
+    const nextUnread = Number.isFinite(authoritativeUnread)
+        ? authoritativeUnread
+        : (Number(conversation?.unreadCount) || 0) + (isActiveChat ? 0 : 1);
+
+    state.unreadUpdatesByConversation ||= {};
+    state.unreadUpdatesByConversation[String(message.conversationId)] = {
+        count: nextUnread,
+        updatedAt: Date.now()
+    };
+
+    if (conversation) {
+        conversation.unreadCount = nextUnread;
+    } else {
+        // Suhbat lokal ro'yxatda bo'lmasa, yangilanishni saqlab turib serverdan yuklaymiz.
+        void loadConversationsFromServer();
+    }
 }
         if (isActiveChat) {
             renderMessages();
@@ -4100,9 +4265,14 @@ if (isIncoming && !alreadyExists && !isActiveChat && conversation) {
                         }
                     );
 
-                    if (conversation) {
-                        conversation.unreadCount = 0;
-                    }
+                    if (conversation) conversation.unreadCount = 0;
+                    state.unreadUpdatesByConversation ||= {};
+                    state.unreadUpdatesByConversation[String(message.conversationId)] = {
+                        count: 0,
+                        updatedAt: Date.now()
+                    };
+                    renderChats();
+                    saveState();
 
                 } catch (readError) {
                     console.error(

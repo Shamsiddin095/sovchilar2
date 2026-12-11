@@ -19,6 +19,8 @@ import multer from "multer";
 import sharp from "sharp";
 import sanitizeHtml from "sanitize-html";
 import { Server } from "socket.io";
+import { createAdapter } from "@socket.io/mongo-adapter";
+import { waitUntil } from "@vercel/functions";
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getMessaging } from "firebase-admin/messaging";
 import { randomUUID, randomBytes, randomInt, createHash, timingSafeEqual } from "node:crypto";
@@ -32,6 +34,7 @@ import { Wallet, WalletTransaction } from "./modules/live-rooms/wallet.model.js"
 import { PlatformRevenue } from "./modules/live-rooms/platform-revenue.model.js";
 import { RoomType, seedDefaultRoomTypes } from "./modules/live-rooms/room-type.model.js";
 import { LiveRoom } from "./modules/live-rooms/live-rooms.model.js";
+import { deleteLiveKitRoomIfExists } from "./modules/live-rooms/livekit-cleanup.js";
 
 // ES Module uchun __dirname muqobili
 const __filename = fileURLToPath(import.meta.url);
@@ -51,17 +54,33 @@ const MONGO_URI = process.env.MONGO_URI;
 const DB_NAME = process.env.DB_NAME || "chat";
 const JWT_SECRET = process.env.JWT_SECRET;
 
-const firebaseServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT
-    ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
-    : null;
+let firebaseServiceAccount = null;
+try {
+    firebaseServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT
+        ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
+        : null;
+} catch (error) {
+    console.error("[FCM] FIREBASE_SERVICE_ACCOUNT JSON noto'g'ri:", error.message);
+}
 
-const firebaseApp = firebaseServiceAccount
-    ? (getApps().length
-        ? getApps()[0]
-        : initializeApp({ credential: cert(firebaseServiceAccount) }))
-    : null;
+let firebaseApp = null;
+let firebaseMessaging = null;
+try {
+    firebaseApp = firebaseServiceAccount
+        ? (getApps().length
+            ? getApps()[0]
+            : initializeApp({ credential: cert(firebaseServiceAccount) }))
+        : null;
+    firebaseMessaging = firebaseApp ? getMessaging(firebaseApp) : null;
+} catch (error) {
+    console.error("[FCM] Firebase Admin ishga tushmadi:", error.message);
+}
 
-const firebaseMessaging = firebaseApp ? getMessaging(firebaseApp) : null;
+if (!firebaseMessaging) {
+    console.error("[FCM] Push o'chirilgan: FIREBASE_SERVICE_ACCOUNT sozlamasini tekshiring.");
+} else {
+    console.log("[FCM] Firebase Admin tayyor:", firebaseServiceAccount?.project_id || "project_id noma'lum");
+}
 
 if (!MONGO_URI) {
     throw new Error("XATO: MONGO_URI environment variable mavjud emas.");
@@ -114,13 +133,20 @@ let dbConnectionPromise = null;
 
 async function connectDB() {
     if (mongoose.connection.readyState === 1) {
+        await configureSocketMongoAdapter();
         return mongoose.connection;
     }
 
     if (!dbConnectionPromise) {
         dbConnectionPromise = mongoose.connect(MONGO_URI, {
             dbName: DB_NAME,
-            serverSelectionTimeoutMS: 10000
+            serverSelectionTimeoutMS: 10000,
+            maxPoolSize: 10,
+            minPoolSize: 0,
+            maxIdleTimeMS: 30000
+        }).then(async connection => {
+            await configureSocketMongoAdapter();
+            return connection;
         }).catch(error => {
             dbConnectionPromise = null;
             throw error;
@@ -134,25 +160,7 @@ let roomCatalogSeedPromise = null;
 
 async function ensureRoomCatalog() {
     if (!roomCatalogSeedPromise) {
-        roomCatalogSeedPromise = (async () => {
-            await seedDefaultRoomTypes();
-
-            // Eski daqiqalik muddatli faol xonalarni ham yaratilgan vaqtidan
-            // boshlab 24 soatlik yagona qoidaga o'tkazish.
-            await LiveRoom.updateMany(
-                { status: { $in: ["active", "full"] } },
-                [
-                    {
-                        $set: {
-                            startedAt: { $ifNull: ["$startedAt", "$createdAt"] },
-                            expiresAt: { $add: ["$createdAt", 24 * 60 * 60 * 1000] }
-                        }
-                    },
-                    { $unset: "durationMinutes" }
-                ],
-                { updatePipeline: true }
-            );
-        })().catch(error => {
+        roomCatalogSeedPromise = seedDefaultRoomTypes().catch(error => {
             roomCatalogSeedPromise = null;
             throw error;
         });
@@ -182,8 +190,60 @@ const io = new Server(server, {
     cors: {
         origin: FRONTEND_ORIGIN,
         credentials: true
-    }
+    },
+    // Presence tezroq yangilanishi uchun default 25s/20s dan qisqaroq.
+    pingInterval: 15000,
+    pingTimeout: 15000,
+    connectTimeout: 20000
 });
+
+let socketMongoAdapterEnabled = false;
+let socketMongoAdapterUnsupported = false;
+let socketMongoAdapterPromise = null;
+
+async function configureSocketMongoAdapter() {
+    if (socketMongoAdapterEnabled) return true;
+    if (socketMongoAdapterUnsupported) return false;
+    if (socketMongoAdapterPromise) return socketMongoAdapterPromise;
+
+    socketMongoAdapterPromise = (async () => {
+        const db = mongoose.connection.db;
+        if (!db) return false;
+
+        // MongoDB change streams faqat replica set/sharded cluster'da ishlaydi.
+        const hello = await db.admin().command({ hello: 1 });
+        const supportsChangeStreams = Boolean(hello.setName || hello.msg === "isdbgrid");
+        if (!supportsChangeStreams) {
+            socketMongoAdapterUnsupported = true;
+            console.warn("[SOCKET.IO] MongoDB replica set emas. Multi-instance adapter yoqilmadi; Vercel'da barcha socket hodisalari uchun replica set kerak.");
+            return false;
+        }
+
+        const collection = db.collection("socket.io-adapter-events");
+        await collection.createIndex(
+            { createdAt: 1 },
+            { expireAfterSeconds: 3600, name: "socket_adapter_events_ttl" }
+        );
+
+        io.adapter(createAdapter(collection, {
+            addCreatedAtField: true,
+            requestsTimeout: 5000,
+            heartbeatInterval: 5000,
+            heartbeatTimeout: 15000
+        }));
+
+        socketMongoAdapterEnabled = true;
+        console.log("[SOCKET.IO] MongoDB multi-instance adapter yoqildi.");
+        return true;
+    })().catch(error => {
+        console.error("[SOCKET.IO] MongoDB adapter xatosi; lokal adapterda davom etiladi:", error.message);
+        return false;
+    }).finally(() => {
+        socketMongoAdapterPromise = null;
+    });
+
+    return socketMongoAdapterPromise;
+}
 
 // ======================================================
 // 2. MIDDLEWARE
@@ -420,10 +480,10 @@ function publicUser(user, walletBalance = null) {
         interests: user.interests || [],
         languages: user.languages || [],
         intention: user.intention,
-        avatar: user.avatar?.data
+        avatar: (user.avatar?.data || user.avatar?.contentType || user.avatar?.updatedAt)
             ? `/api/users/${user._id}/avatar`
             : null,
-        hasAvatar: Boolean(user.avatar?.data),
+        hasAvatar: Boolean(user.avatar?.data || user.avatar?.contentType || user.avatar?.updatedAt),
         online: Boolean(user.isOnline),
         lastSeen: user.lastSeen,
         createdAt: user.createdAt,
@@ -708,6 +768,10 @@ const messageSchema = new mongoose.Schema({
 });
 
 messageSchema.index({ conversation: 1, createdAt: 1 });
+messageSchema.index(
+    { conversation: 1, receiver: 1, isRead: 1, createdAt: 1 },
+    { name: "conversation_receiver_unread_created" }
+);
 messageSchema.index(
     { conversation: 1, systemKey: 1 },
     {
@@ -1108,47 +1172,70 @@ async function expireFaceChatIfNeeded(conversation) {
 // SEND FIREBASE PUSH NOTIFICATION
 // ======================================================
 
-async function sendPushNotification(receiverId, senderId, senderName, messageText) {
-    if (!firebaseMessaging) return;
+async function sendPushNotification(
+    receiverId,
+    senderId,
+    senderName,
+    messageText,
+    { conversationId = "", messageId = "" } = {}
+) {
+    if (!firebaseMessaging) {
+        console.warn("[FCM] Xabar push qilinmadi: Firebase Admin sozlanmagan.");
+        return { sent: 0, failed: 0, reason: "firebase_not_configured" };
+    }
 
     try {
-        const receiver = await User.findById(receiverId).select("pushTokens");
-        if (!receiver || !receiver.pushTokens?.length) return;
+        const receiver = await User.findById(receiverId).select("pushTokens").lean();
+        const tokens = [...new Set((receiver?.pushTokens || []).filter(Boolean))];
+        if (!tokens.length) {
+            console.info("[FCM] Qabul qiluvchida saqlangan token yo'q:", String(receiverId));
+            return { sent: 0, failed: 0, reason: "no_tokens" };
+        }
 
-        const tokens = receiver.pushTokens;
-
-        const response = await firebaseMessaging.sendEachForMulticast({
-            tokens,
-            notification: {
-                title: senderName,
-                body: messageText
-            },
-            android: {
-                priority: "high",
-                notification: {
-                    channelId: "chat_messages_v2",
-                    sound: "sms"
-                }
-            },
-            data: {
-                type: "new_message",
-                senderId: String(senderId)
-            }
-        });
-
+        let sent = 0;
+        let failed = 0;
         const invalidTokens = [];
 
-        response.responses.forEach((result, index) => {
-            if (
-                !result.success &&
-                [
+        // FCM multicast bitta so'rovda ko'pi bilan 500 token qabul qiladi.
+        for (let offset = 0; offset < tokens.length; offset += 500) {
+            const chunk = tokens.slice(offset, offset + 500);
+            const response = await firebaseMessaging.sendEachForMulticast({
+                tokens: chunk,
+                notification: {
+                    title: String(senderName || "Yangi xabar").slice(0, 100),
+                    body: String(messageText || "Yangi xabar").slice(0, 500)
+                },
+                android: {
+                    priority: "high",
+                    ttl: 60 * 60 * 1000,
+                    notification: {
+                        channelId: "chat_messages_v2",
+                        sound: "sms",
+                        tag: conversationId ? `conversation-${conversationId}` : "new-message"
+                    }
+                },
+                data: {
+                    type: "new_message",
+                    senderId: String(senderId),
+                    conversationId: String(conversationId || ""),
+                    messageId: String(messageId || "")
+                }
+            });
+
+            sent += response.successCount;
+            failed += response.failureCount;
+            response.responses.forEach((result, index) => {
+                if (!result.success && [
                     "messaging/registration-token-not-registered",
                     "messaging/invalid-registration-token"
-                ].includes(result.error?.code)
-            ) {
-                invalidTokens.push(tokens[index]);
-            }
-        });
+                ].includes(result.error?.code)) {
+                    invalidTokens.push(chunk[index]);
+                }
+                if (!result.success) {
+                    console.error("[FCM] Token yuborish xatosi:", result.error?.code || result.error?.message);
+                }
+            });
+        }
 
         if (invalidTokens.length) {
             await User.updateOne(
@@ -1157,13 +1244,27 @@ async function sendPushNotification(receiverId, senderId, senderName, messageTex
             );
         }
 
-        console.log(
-            `Push yuborildi: ${response.successCount}, xato: ${response.failureCount}`
-        );
+        console.log(`[FCM] receiver=${receiverId} sent=${sent} failed=${failed} invalidRemoved=${invalidTokens.length}`);
+        return { sent, failed };
     } catch (error) {
-        console.error("Push notification xatosi:", error.message);
+        console.error("[FCM] Push notification xatosi:", error.message);
+        return { sent: 0, failed: 1, error: error.message };
     }
 }
+
+function schedulePushNotification(...args) {
+    const task = sendPushNotification(...args);
+    if (process.env.VERCEL) {
+        try {
+            waitUntil(task);
+            return;
+        } catch (error) {
+            console.error("[FCM] waitUntil ishlamadi, task oddiy rejimda davom etadi:", error.message);
+        }
+    }
+    task.catch(error => console.error("[FCM] Background push xatosi:", error));
+}
+
 
 
 // ======================================================
@@ -1311,47 +1412,81 @@ attachLiveRoomSockets(io);
 const onlineSockets = new Map();
 let isShuttingDown = false;
 function disconnectUserSockets(userId) {
-    const sockets = onlineSockets.get(String(userId));
-
-    if (!sockets) return;
-
-    for (const socketId of [...sockets]) {
-        const socket = io.sockets.sockets.get(socketId);
-
-        if (socket) {
-            socket.disconnect(true);
-        }
-    }
+    io.in(`user:${String(userId)}`).disconnectSockets(true);
 }
 
 function disconnectSessionSockets(sessionId) {
     const targetSessionId = String(sessionId || "");
     if (!targetSessionId) return;
-
-    for (const socket of io.sockets.sockets.values()) {
-        if (String(socket.sessionId) === targetSessionId) {
-            socket.disconnect(true);
-        }
-    }
+    io.in(`session:${targetSessionId}`).disconnectSockets(true);
 }
+
 async function updateOnlineStatus(userId, online) {
+    const update = online
+        ? { $set: { isOnline: true } }
+        : { $set: { isOnline: false, lastSeen: new Date() } };
+
     const user = await User.findByIdAndUpdate(
         userId,
-        {
-            isOnline: online,
-            lastSeen: online ? undefined : new Date()
-        },
-       { returnDocument: "after" }
-    );
+        update,
+        { new: true }
+    ).select("_id isOnline lastSeen");
 
     if (user) {
         io.emit("user:status", {
             userId: String(user._id),
-            online: user.isOnline,
-            lastSeen: user.lastSeen
+            online: Boolean(user.isOnline),
+            lastSeen: user.lastSeen || null
         });
     }
+    return user;
 }
+
+async function getUserSocketCount(userId) {
+    try {
+        const sockets = await io.in(`user:${String(userId)}`).fetchSockets();
+        return sockets.length;
+    } catch (error) {
+        console.warn("[PRESENCE] Socket count fallback:", error.message);
+        return onlineSockets.get(String(userId))?.size || 0;
+    }
+}
+
+async function emitPresenceSnapshot(socket, userId) {
+    try {
+        // Faqat aynan shu foydalanuvchining mavjud suhbatdoshlarini qaytaramiz.
+        const conversations = await Conversation.find({ participants: userId })
+            .select("participants")
+            .sort({ lastMessageAt: -1 })
+            .limit(200)
+            .lean();
+
+        const contactIds = [...new Set(
+            conversations.flatMap(item => (item.participants || [])
+                .map(id => String(id))
+                .filter(id => id && id !== String(userId)))
+        )];
+
+        if (!contactIds.length) {
+            socket.emit("presence:snapshot", []);
+            return;
+        }
+
+        const users = await User.find({ _id: { $in: contactIds } })
+            .select("_id isOnline lastSeen")
+            .lean();
+
+        socket.emit("presence:snapshot", users.map(user => ({
+            userId: String(user._id),
+            online: Boolean(user.isOnline),
+            lastSeen: user.lastSeen || null
+        })));
+    } catch (error) {
+        console.warn("[PRESENCE] Dastlabki status snapshot xatosi:", error.message);
+        socket.emit("presence:snapshot", []);
+    }
+}
+
 
 // LIVE VIDEO CALL — faol qo'ng'iroqlar holati
 const activeVideoCalls = new Map();
@@ -1413,18 +1548,32 @@ async function persistVideoCall(call, status) {
 }
 
 io.on("connection", async socket => {
-    const userId = socket.userId;
+    const userId = String(socket.userId);
 
-    socket.join(`user:${userId}`);
+    await Promise.all([
+        socket.join(`user:${userId}`),
+        socket.join(`session:${String(socket.sessionId)}`)
+    ]);
 
     const currentSockets = onlineSockets.get(userId) || new Set();
     currentSockets.add(socket.id);
     onlineSockets.set(userId, currentSockets);
 
-    if (currentSockets.size === 1) {
-        await updateOnlineStatus(userId, true);
+    try {
+        const [socketCount, userStatus] = await Promise.all([
+            getUserSocketCount(userId),
+            User.findById(userId).select("isOnline").lean()
+        ]);
+        if (socketCount <= 1 || !userStatus?.isOnline) {
+            await updateOnlineStatus(userId, true);
+        }
+    } catch (error) {
+        console.error("[PRESENCE] Ulanishda online holat yangilanmadi:", error.message);
+        await updateOnlineStatus(userId, true).catch(() => {});
     }
 
+    // Client kontaktlar ro'yxatini keyinroq yuklasa ham status yo'qolib ketmaydi.
+    await emitPresenceSnapshot(socket, userId);
 
     // ======================================================
     // LIVE VIDEO CALL — SERVER-SIDE SIGNALING
@@ -1853,51 +2002,43 @@ io.on("connection", async socket => {
 
   socket.on("disconnect", async () => {
     const sockets = onlineSockets.get(userId);
+    if (sockets) {
+        sockets.delete(socket.id);
+        if (sockets.size === 0) onlineSockets.delete(userId);
+    }
 
-    if (!sockets) return;
+    // Mongo adapter bilan barcha Function instance'lardagi ulanishlarni hisoblaymiz.
+    const remainingSockets = await getUserSocketCount(userId);
+    if (remainingSockets > 0) return;
 
-    sockets.delete(socket.id);
+    // Oxirgi Socket uzilganda foydalanuvchining qo'ng'iroqlarini tozalash.
+    for (const [conversationId, call] of activeVideoCalls.entries()) {
+        if (call.callerId !== userId && call.calleeId !== userId) continue;
+        if (call.status === "ringing") continue;
 
-    if (sockets.size === 0) {
+        clearTimeout(call.timer);
+        activeVideoCalls.delete(conversationId);
+        call.endedAt = Date.now();
 
-        // Oxirgi Socket uzilganda foydalanuvchining qo'ng'iroqlarini tozalash.
-        for (const [conversationId, call] of activeVideoCalls.entries()) {
-            if (call.callerId !== userId && call.calleeId !== userId) continue;
-
-            // Jiringlayotgan qo'ng'iroqni uzilish sababli bekor qilmaymiz.
-            // 45 soniyalik taymer ishlashda davom etib, missed holatini saqlaydi.
-            if (call.status === "ringing") {
-                continue;
-            }
-
-            clearTimeout(call.timer);
-            activeVideoCalls.delete(conversationId);
-            call.endedAt = Date.now();
-
-            if (!isShuttingDown) {
-                try {
-                    await persistVideoCall(
-                        call,
-                        call.connectedAt ? "completed" : "cancelled"
-                    );
-                } catch (error) {
-                    console.error("DISCONNECT VIDEO CALL SAVE ERROR:", error);
-                }
-            }
-
-            const otherUserId =
-                call.callerId === userId ? call.calleeId : call.callerId;
-
-            io.to(`user:${otherUserId}`).emit("video-call:ended", {
-                conversationId
-            });
-        }
-        onlineSockets.delete(userId);
-
-        // Server yopilayotgan bo'lsa, DB ga qo'shimcha so'rov yubormaymiz.
         if (!isShuttingDown) {
-            await updateOnlineStatus(userId, false);
+            try {
+                await persistVideoCall(
+                    call,
+                    call.connectedAt ? "completed" : "cancelled"
+                );
+            } catch (error) {
+                console.error("DISCONNECT VIDEO CALL SAVE ERROR:", error);
+            }
         }
+
+        const otherUserId = call.callerId === userId ? call.calleeId : call.callerId;
+        io.to(`user:${otherUserId}`).emit("video-call:ended", { conversationId });
+    }
+
+    if (!isShuttingDown) {
+        await updateOnlineStatus(userId, false).catch(error => {
+            console.error("[PRESENCE] Offline holatni saqlash xatosi:", error.message);
+        });
     }
 });
 });
@@ -1906,13 +2047,26 @@ io.on("connection", async socket => {
 // 8. HEALTH CHECK
 // ======================================================
 
-app.get("/health", (req, res) => {
-    res.json({
-        success: true,
-        app: "Muloq API",
-        database: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
-        time: new Date()
-    });
+app.get("/health", async (req, res) => {
+    try {
+        await connectDB();
+        res.json({
+            success: true,
+            app: "Muloq API",
+            database: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
+            socketAdapter: socketMongoAdapterEnabled ? "mongodb" : "in-memory",
+            firebasePush: Boolean(firebaseMessaging),
+            time: new Date()
+        });
+    } catch (error) {
+        console.error("[HEALTH] Database ulanish xatosi:", error.message);
+        res.status(503).json({
+            success: false,
+            database: "disconnected",
+            socketAdapter: socketMongoAdapterEnabled ? "mongodb" : "in-memory",
+            firebasePush: Boolean(firebaseMessaging)
+        });
+    }
 });
 
 // ======================================================
@@ -1936,6 +2090,20 @@ app.post(
         );
 
         res.json({ success: true, message: "Push token saqlandi." });
+    })
+);
+
+app.get(
+    "/api/push-status",
+    requireAuth,
+    asyncHandler(async (req, res) => {
+        const user = await User.findById(req.user._id).select("pushTokens").lean();
+        res.json({
+            success: true,
+            firebaseConfigured: Boolean(firebaseMessaging),
+            tokenCount: Array.isArray(user?.pushTokens) ? user.pushTokens.length : 0,
+            platform: process.env.VERCEL ? "vercel" : "node"
+        });
     })
 );
 
@@ -3406,9 +3574,11 @@ app.get(
 
         const [users, total] = await Promise.all([
             User.find(query)
+                .select("-avatar.data -pushTokens")
                 .sort({ isOnline: -1, lastSeen: -1 })
                 .skip((page - 1) * limit)
-                .limit(limit),
+                .limit(limit)
+                .lean(),
 
             User.countDocuments(query)
         ]);
@@ -3438,7 +3608,7 @@ app.get(
         const user = await User.findOne({
             _id: req.params.id,
             isActive: true
-        });
+        }).select("-avatar.data -pushTokens").lean();
 
         if (!user) {
             return sendError(res, 404, "Foydalanuvchi topilmadi.");
@@ -3502,8 +3672,8 @@ app.get(
         const conversations = await Conversation.find({
             participants: req.user._id
         })
-            .populate("participants", "name age region district avatar isOnline lastSeen")
-            .populate("lastMessage")
+            .populate("participants", "name age region district avatar.contentType avatar.updatedAt isOnline lastSeen")
+            .populate("lastMessage", "text type sender createdAt isRead")
             .sort({ lastMessageAt: -1 });
 
         const result = conversations
@@ -3663,6 +3833,8 @@ app.get(
         const messages = await Message.find({
             conversation: conversationId
         })
+            // Tarix ro'yxatida rasmning Buffer ma'lumotini yubormaymiz.
+            .select("-image.data")
             .sort({ createdAt: -1 })
             .skip((page - 1) * limit)
             .limit(limit)
@@ -3676,7 +3848,7 @@ app.get(
             receiverId: String(message.receiver),
             type: message.type,
             text: message.text,
-            imageUrl: message.image?.data
+            imageUrl: (message.image?.contentType || message.image?.updatedAt)
                 ? `/api/messages/${message._id}/image`
                 : null,
             callData: message.callData || null,
@@ -3799,20 +3971,20 @@ app.post(
 
         const previewText = file ? "📷 Rasm" : text;
 
-        conversation.lastMessage = message._id;
-        conversation.lastMessageText = previewText;
-        conversation.lastMessageAt = message.createdAt;
-
         const receiverId = String(receiver);
-        const previousUnread =
-            conversation.unreadCounts.get(receiverId) || 0;
-
-        conversation.unreadCounts.set(
-            receiverId,
-            previousUnread + 1
-        );
-
-        await conversation.save();
+        const updatedConversation = await Conversation.findOneAndUpdate(
+            { _id: conversation._id, participants: req.user._id },
+            {
+                $set: {
+                    lastMessage: message._id,
+                    lastMessageText: previewText,
+                    lastMessageAt: message.createdAt
+                },
+                $inc: { [`unreadCounts.${receiverId}`]: 1 }
+            },
+            { new: true }
+        ).select("unreadCounts");
+        const unreadCount = Number(updatedConversation?.unreadCounts?.get(receiverId) || 0);
 
         const responseMessage = {
             id: String(message._id),
@@ -3826,32 +3998,24 @@ app.post(
                 ? `/api/messages/${message._id}/image`
                 : null,
             isRead: false,
+            unreadCount,
             createdAt: message.createdAt
         };
 
-        io.to(`user:${receiverId}`).emit(
-            "message:new",
-            responseMessage
-        );
+        io.to(`user:${receiverId}`).emit("message:new", responseMessage);
+        io.to(`user:${String(req.user._id)}`).emit("message:sent", responseMessage);
+        io.to(`conversation:${conversationId}`).emit("conversation:updated", {
+            conversationId,
+            lastMessage: responseMessage
+        });
 
-        await sendPushNotification(
+        // Vercel waitUntil'ni javob qaytarishdan oldin ro'yxatdan o'tkazamiz.
+        schedulePushNotification(
             receiverId,
             req.user._id,
             req.user.name,
-            responseMessage.text || "Yangi xabar"
-        );
-
-        io.to(`user:${String(req.user._id)}`).emit(
-            "message:sent",
-            responseMessage
-        );
-
-        io.to(`conversation:${conversationId}`).emit(
-            "conversation:updated",
-            {
-                conversationId,
-                lastMessage: responseMessage
-            }
+            previewText || "Yangi xabar",
+            { conversationId: String(conversation._id), messageId: String(message._id) }
         );
 
         res.status(201).json({
@@ -3912,16 +4076,20 @@ app.post(
             image
         });
 
-        conversation.lastMessage = message._id;
-        conversation.lastMessageText = "Rasm";
-        conversation.lastMessageAt = message.createdAt;
-
         const receiverId = String(receiver);
-        const previousUnread = conversation.unreadCounts.get(receiverId) || 0;
-
-        conversation.unreadCounts.set(receiverId, previousUnread + 1);
-
-        await conversation.save();
+        const updatedConversation = await Conversation.findOneAndUpdate(
+            { _id: conversation._id, participants: req.user._id },
+            {
+                $set: {
+                    lastMessage: message._id,
+                    lastMessageText: "Rasm",
+                    lastMessageAt: message.createdAt
+                },
+                $inc: { [`unreadCounts.${receiverId}`]: 1 }
+            },
+            { new: true }
+        ).select("unreadCounts");
+        const unreadCount = Number(updatedConversation?.unreadCounts?.get(receiverId) || 0);
 
         const responseMessage = {
             id: String(message._id),
@@ -3933,18 +4101,20 @@ app.post(
             text: "Rasm",
             imageUrl: `/api/messages/${message._id}/image`,
             isRead: false,
+            unreadCount,
             createdAt: message.createdAt
         };
 
         io.to(`user:${receiverId}`).emit("message:new", responseMessage);
+        io.to(`user:${String(req.user._id)}`).emit("message:sent", responseMessage);
 
-        await sendPushNotification(
+        schedulePushNotification(
             receiverId,
             req.user._id,
             req.user.name,
-            responseMessage.text || "Yangi xabar"
+            "Rasm",
+            { conversationId: String(conversation._id), messageId: String(message._id) }
         );
-        io.to(`user:${String(req.user._id)}`).emit("message:sent", responseMessage);
 
         res.status(201).json({
             success: true,
@@ -4071,8 +4241,10 @@ app.patch(
             conversation.faceChat?.required &&
             conversation.faceChat.status !== "unlocked"
         ) {
-            conversation.unreadCounts.set(userId, 0);
-            await conversation.save();
+            await Conversation.updateOne(
+                { _id: conversation._id, participants: req.user._id },
+                { $set: { [`unreadCounts.${userId}`]: 0 } }
+            );
 
             return res.json({
                 success: true,
@@ -4088,8 +4260,10 @@ app.patch(
         }).select("_id sender");
 
         if (unreadMessages.length === 0) {
-            conversation.unreadCounts.set(userId, 0);
-            await conversation.save();
+            await Conversation.updateOne(
+                { _id: conversation._id, participants: req.user._id },
+                { $set: { [`unreadCounts.${userId}`]: 0 } }
+            );
 
             return res.json({
                 success: true,
@@ -4115,8 +4289,10 @@ app.patch(
             }
         );
 
-        conversation.unreadCounts.set(userId, 0);
-        await conversation.save();
+        await Conversation.updateOne(
+            { _id: conversation._id, participants: req.user._id },
+            { $set: { [`unreadCounts.${userId}`]: 0 } }
+        );
 
         const senderIds = [
             ...new Set(unreadMessages.map(message => String(message.sender)))
@@ -5041,7 +5217,89 @@ app.get(
 );
 
 
+app.get(
+    "/api/cron/live-room-expiry",
+    asyncHandler(async (req, res) => {
+        const cronSecret = process.env.CRON_SECRET;
 
+        if (!cronSecret) {
+            return sendError(res, 503, "CRON_SECRET sozlanmagan.");
+        }
+
+        if (req.headers.authorization !== `Bearer ${cronSecret}`) {
+            return sendError(res, 401, "Ruxsat berilmagan.");
+        }
+
+        const now = new Date();
+
+        const expiredRooms = await LiveRoom.find({
+            roomMode: "open",
+            status: { $in: ["active", "full"] },
+            expiresAt: { $ne: null, $lte: now }
+        })
+            .select("_id")
+            .sort({ expiresAt: 1 })
+            .limit(100)
+            .lean();
+
+        let expired = 0;
+        let deleted = 0;
+        let failed = 0;
+
+        for (const room of expiredRooms) {
+            try {
+                const result = await liveRoomsService.expireRoomIfDue(room._id);
+
+                if (result.ended) {
+                    expired++;
+                    io.to(`live-room:${room._id}`).emit("live-room:ended", {
+                        roomId: String(room._id)
+                    });
+                }
+            } catch (error) {
+                failed++;
+                console.error(
+                    "[LIVE ROOM EXPIRY] Xonani yakunlash xatosi:",
+                    String(room._id),
+                    error
+                );
+            }
+        }
+
+        const roomsToDelete = await LiveRoom.find({
+            roomMode: "open",
+            status: "ended",
+            expiresAt: { $ne: null, $lte: now },
+            liveKitDeletedAt: null
+        })
+            .select("_id")
+            .sort({ expiresAt: 1 })
+            .limit(100)
+            .lean();
+
+        for (const room of roomsToDelete) {
+            try {
+                await deleteLiveKitRoomIfExists(room._id);
+                deleted++;
+            } catch (error) {
+                failed++;
+                console.error(
+                    "[LIVE ROOM EXPIRY] LiveKit o'chirish xatosi:",
+                    String(room._id),
+                    error
+                );
+            }
+        }
+
+        return res.json({
+            success: true,
+            scanned: expiredRooms.length + roomsToDelete.length,
+            expired,
+            liveKitDeleted: deleted,
+            failed
+        });
+    })
+);
 
 app.use((req, res) => {
     res.status(404).json({
@@ -5099,6 +5357,8 @@ async function startServer() {
         console.log("MongoDB muvaffaqiyatli ulandi.");
         console.log("Live Rooms katalogi tayyor.");
         console.log("Database:", DB_NAME);
+        console.log("Socket adapter:", socketMongoAdapterEnabled ? "MongoDB cluster" : "in-memory (single instance only)");
+        console.log("Firebase push:", firebaseMessaging ? "configured" : "NOT CONFIGURED");
 
         server.listen(PORT, () => {
             console.log("------------------------------------");
