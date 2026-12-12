@@ -31,9 +31,11 @@ import { createLiveRoomsService } from "./modules/live-rooms/live-rooms.service.
 import { createLiveRoomsRouter } from "./modules/live-rooms/live-rooms.routes.js";
 import { attachLiveRoomSockets } from "./modules/live-rooms/live-rooms.socket.js";
 import { Wallet, WalletTransaction } from "./modules/live-rooms/wallet.model.js";
+import { createDiamondPaymentRouter } from "./modules/diamond-payment.routes.js";
 import { PlatformRevenue } from "./modules/live-rooms/platform-revenue.model.js";
 import { RoomType, seedDefaultRoomTypes } from "./modules/live-rooms/room-type.model.js";
-import { LiveRoom } from "./modules/live-rooms/live-rooms.model.js";
+import { seedPermanentLiveRooms } from "./modules/live-rooms/live-rooms.catalog.js";
+import { LiveRoom, LiveRoomParticipant, LiveRoomJoinRequest, LiveRoomInvitation } from "./modules/live-rooms/live-rooms.model.js";
 import { deleteLiveKitRoomIfExists } from "./modules/live-rooms/livekit-cleanup.js";
 
 // ES Module uchun __dirname muqobili
@@ -160,7 +162,12 @@ let roomCatalogSeedPromise = null;
 
 async function ensureRoomCatalog() {
     if (!roomCatalogSeedPromise) {
-        roomCatalogSeedPromise = seedDefaultRoomTypes().catch(error => {
+        roomCatalogSeedPromise = (async () => {
+            await seedDefaultRoomTypes();
+            const result = await seedPermanentLiveRooms();
+            console.log(`[LIVE ROOMS] Doimiy xona katalogi tayyor: ${result.total} ta xona.`);
+            return result;
+        })().catch(error => {
             roomCatalogSeedPromise = null;
             throw error;
         });
@@ -275,6 +282,9 @@ app.use(cookieParser());
 if (!process.env.VERCEL) {
     app.use(express.static(path.join(__dirname, "public")));
 }
+app.get(["/privacy-policy", "/privacy-policy/"], (req, res) => res.sendFile(path.join(__dirname, "public", "privacy-policy.html")));
+app.get(["/terms", "/terms/"], (req, res) => res.sendFile(path.join(__dirname, "public", "terms.html")));
+app.get(["/delete-account", "/delete-account/"], (req, res) => res.sendFile(path.join(__dirname, "public", "delete-account.html")));
 
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -285,6 +295,14 @@ const authLimiter = rateLimit({
         success: false,
         message: "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring."
     }
+});
+
+const accountDeletionLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 5,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { success: false, message: "Urinishlar soni ko‘p. Bir soatdan keyin qayta urinib ko‘ring." }
 });
 
 const apiLimiter = rateLimit({
@@ -315,6 +333,18 @@ const upload = multer({
         }
 
         callback(null, true);
+    }
+});
+
+const chatUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 4 * 1024 * 1024, files: 1 },
+    fileFilter(req, file, callback) {
+        if (file.fieldname === "image" && file.mimetype?.startsWith("image/")) {
+            return callback(null, true);
+        }
+
+        callback(new Error("Chatga faqat rasm faylini yuborish mumkin."));
     }
 });
 
@@ -418,6 +448,15 @@ function setDeviceCookie(res, token) {
         secure: IS_PRODUCTION,
         sameSite: IS_PRODUCTION ? "none" : "lax",
         maxAge: DEVICE_COOKIE_MAX_AGE,
+        path: "/"
+    });
+}
+
+function clearDeviceCookie(res) {
+    res.clearCookie(DEVICE_COOKIE_NAME, {
+        httpOnly: true,
+        secure: IS_PRODUCTION,
+        sameSite: IS_PRODUCTION ? "none" : "lax",
         path: "/"
     });
 }
@@ -732,7 +771,7 @@ const messageSchema = new mongoose.Schema({
 
     type: {
         type: String,
-        enum: ["text", "image", "video-call"],
+        enum: ["text", "image", "audio", "video-call"],
         default: "text"
     },
 
@@ -743,6 +782,7 @@ const messageSchema = new mongoose.Schema({
     },
 
     image: avatarSchema,
+    audio: avatarSchema,
     callData: {
         type: mongoose.Schema.Types.Mixed,
         default: undefined
@@ -1021,11 +1061,47 @@ passwordResetSchema.index(
 
 const PasswordReset = mongoose.model("PasswordReset", passwordResetSchema);
 
+const accountDeletionJobSchema = new mongoose.Schema({
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    tokenHash: { type: String, required: true, unique: true, select: false },
+    status: { type: String, enum: ["pending", "processing", "failed", "completed"], default: "pending", index: true },
+    attempts: { type: Number, default: 0 },
+    lastErrorCode: { type: String, default: "", maxlength: 80 },
+    expiresAt: { type: Date, required: true }
+}, { timestamps: true });
+accountDeletionJobSchema.index({ userId: 1 }, { unique: true, sparse: true });
+accountDeletionJobSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+const AccountDeletionJob = mongoose.models.AccountDeletionJob ||
+    mongoose.model("AccountDeletionJob", accountDeletionJobSchema);
+
 const User = mongoose.model("User", userSchema);
 const Conversation = mongoose.model("Conversation", conversationSchema);
 const Message = mongoose.model("Message", messageSchema);
 const Block = mongoose.model("Block", blockSchema);
 const Report = mongoose.model("Report", reportSchema);
+
+// Video qo'ng'iroq holati MongoDB'da saqlanadi. Vercel serverless
+// instance'lari o'rtasida in-memory Map ishlatilmaydi.
+const videoCallStateSchema = new mongoose.Schema({
+    conversationId: { type: mongoose.Schema.Types.ObjectId, required: true, unique: true },
+    callId: { type: String, required: true, index: true },
+    callerId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+    calleeId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+    status: {
+        type: String,
+        enum: ["ringing", "active", "completed", "missed", "declined", "failed", "cancelled"],
+        required: true,
+        index: true
+    },
+    connectedAt: { type: Date, default: null },
+    acceptedAt: { type: Date, default: null },
+    endedAt: { type: Date, default: null },
+    expiresAt: { type: Date, required: true, index: true }
+}, { timestamps: true, collection: "video_call_states" });
+videoCallStateSchema.index({ callerId: 1, status: 1, expiresAt: 1 });
+videoCallStateSchema.index({ calleeId: 1, status: 1, expiresAt: 1 });
+const VideoCallState = mongoose.models.VideoCallState ||
+    mongoose.model("VideoCallState", videoCallStateSchema);
 
  // ======================================================
  // FACE-TO-CHAT — R2 VIDEOLARINI XAVFSIZ TOZALASH
@@ -1070,6 +1146,122 @@ async function deleteFaceChatVideos(conversation) {
     await conversation.save();
 
     return videoKeys.length;
+}
+
+const DELETED_USER_ID = new mongoose.Types.ObjectId("000000000000000000000000");
+
+async function completeAccountDeletion(user, job) {
+    const userId = user._id;
+    const userIdString = String(userId);
+    const now = new Date();
+    const claimed = await AccountDeletionJob.updateOne(
+        { _id: job._id, status: { $in: ["pending", "failed"] } },
+        { $set: { status: "processing", lastErrorCode: "" }, $inc: { attempts: 1 } }
+    );
+    if (!claimed.modifiedCount) {
+        throw Object.assign(new Error("DELETION_ALREADY_PROCESSING"), { statusCode: 409 });
+    }
+
+    await User.updateOne({ _id: userId }, { $set: { isActive: false } });
+    const conversations = await Conversation.find({ participants: userId });
+    const ownedRooms = await LiveRoom.find({ ownerId: userId }).select("_id").lean();
+    const sessionIds = (await AuthSession.find({ userId }).select("sessionId").lean())
+        .map(session => String(session.sessionId));
+
+    try {
+        // R2 deletes are idempotent. If a later delete fails, retrying the same
+        // request repeats cleanup before any database records are committed.
+        for (const conversation of conversations) {
+            await deleteFaceChatVideos(conversation);
+        }
+
+        const dbSession = await mongoose.startSession();
+        try {
+            await dbSession.withTransaction(async () => {
+                await Message.deleteMany({ sender: userId }, { session: dbSession });
+
+                for (const conversation of conversations) {
+                    const current = await Conversation.findById(conversation._id).session(dbSession);
+                    if (!current) continue;
+                    current.participants = current.participants.filter(id => String(id) !== userIdString);
+                    current.unreadCounts?.delete(userIdString);
+                    current.faceChat = { required: false, status: "not_required", startedBy: null, participants: [], expiresAt: null };
+                    const lastMessage = await Message.findOne({ conversation: current._id })
+                        .sort({ createdAt: -1 }).session(dbSession);
+                    current.lastMessage = lastMessage?._id || null;
+                    current.lastMessageText = lastMessage?.text || "";
+                    current.lastMessageAt = lastMessage?.createdAt || current.updatedAt || now;
+                    await current.save({ session: dbSession });
+                }
+
+                await Block.deleteMany({ $or: [{ blocker: userId }, { blocked: userId }] }, { session: dbSession });
+                await Report.deleteMany({ $or: [{ reporter: userId }, { reported: userId }] }, { session: dbSession });
+                await VideoCallState.deleteMany({ $or: [{ callerId: userId }, { calleeId: userId }] }, { session: dbSession });
+                await TrustedDevice.deleteMany({ userId }, { session: dbSession });
+                await AuthSession.deleteMany({ userId }, { session: dbSession });
+                await LoginChallenge.deleteMany({ userId }, { session: dbSession });
+                await PasswordReset.deleteMany({ userId }, { session: dbSession });
+                await PendingRegistration.deleteMany({ $or: [{ username: user.username }, { telegramChatId: user.telegramChatId || "__none__" }] }, { session: dbSession });
+                await Wallet.deleteMany({ userId }, { session: dbSession });
+                await WalletTransaction.deleteMany({ userId }, { session: dbSession });
+
+                await LiveRoomParticipant.updateMany(
+                    { userId },
+                    { $set: { userId: DELETED_USER_ID, status: "left", leftAt: now, isVideoParticipant: false, audioEnabled: false, videoEnabled: false, seatNumber: null }, $unset: { debitTransactionId: 1, ownerCreditTransactionId: 1 } },
+                    { session: dbSession }
+                );
+                await LiveRoomJoinRequest.deleteMany({ userId }, { session: dbSession });
+                await LiveRoomJoinRequest.updateMany({ respondedBy: userId }, { $set: { respondedBy: null } }, { session: dbSession });
+                await LiveRoomInvitation.deleteMany({ $or: [{ inviterId: userId }, { inviteeId: userId }] }, { session: dbSession });
+                await LiveRoom.updateMany(
+                    { ownerId: userId },
+                    { $set: { ownerId: null, status: "ended", endedAt: now, activeViewerCount: 0, title: "O‘chirilgan xona", description: "", roomNumber: null, coverImage: "" } },
+                    { session: dbSession }
+                );
+                await PlatformRevenue.updateMany({ guestId: userId }, { $set: { guestId: DELETED_USER_ID } }, { session: dbSession });
+                await PlatformRevenue.updateMany({ ownerId: userId }, { $set: { ownerId: null } }, { session: dbSession });
+                if (ownedRooms.length) {
+                    await PlatformRevenue.updateMany(
+                        { roomId: { $in: ownedRooms.map(room => room._id) } },
+                        { $set: { description: "Xona o‘chirilgan", "metadata.roomTitle": "O‘chirilgan xona" } },
+                        { session: dbSession }
+                    );
+                }
+                await WalletTransaction.updateMany(
+                    { "metadata.guestId": userIdString },
+                    { $unset: { "metadata.guestId": 1 } },
+                    { session: dbSession }
+                );
+
+                await User.deleteOne({ _id: userId }, { session: dbSession });
+                await AccountDeletionJob.updateOne(
+                    { _id: job._id },
+                    { $set: { status: "completed", lastErrorCode: "" }, $unset: { userId: 1 } },
+                    { session: dbSession }
+                );
+            });
+        } finally {
+            await dbSession.endSession();
+        }
+
+        for (const sessionId of sessionIds) disconnectSessionSockets(sessionId);
+        disconnectUserSockets(userIdString);
+        io.emit("user:deleted", { userId: userIdString });
+        for (const room of ownedRooms) {
+            await deleteLiveKitRoomIfExists(String(room._id)).catch(error => {
+                console.warn("[ACCOUNT DELETION] LiveKit xonasi yakunlandi, remote cleanup xatosi:", error.message);
+            });
+        }
+        console.info("[ACCOUNT DELETION] Akkaunt va bog‘liq ma’lumotlar o‘chirildi.");
+        return { success: true, status: "completed" };
+    } catch (error) {
+        await AccountDeletionJob.updateOne(
+            { _id: job._id, status: "processing" },
+            { $set: { status: "failed", lastErrorCode: "cleanup_failed" } }
+        ).catch(jobError => console.error("[ACCOUNT DELETION] Holatni yozish xatosi:", jobError.message));
+        console.error("[ACCOUNT DELETION] O‘chirish yakunlanmadi; qayta urinish mumkin.", error.message);
+        throw Object.assign(new Error("Akkauntni o‘chirish yakunlanmadi. /delete-account sahifasida login va parol bilan qayta urinib ko‘ring."), { statusCode: 503 });
+    }
 }
 
 async function createFaceChatWelcomeMessage(conversation, senderId, receiverId) {
@@ -1265,8 +1457,6 @@ function schedulePushNotification(...args) {
     task.catch(error => console.error("[FCM] Background push xatosi:", error));
 }
 
-
-
 // ======================================================
 // 6. AUTHENTICATION MIDDLEWARE
 // ======================================================
@@ -1407,7 +1597,7 @@ io.use(async (socket, next) => {
 });
 
 // Live Rooms Socket.IO hodisalari — mavjud chat handlerlaridan alohida.
-attachLiveRoomSockets(io);
+attachLiveRoomSockets(io, { User });
 
 const onlineSockets = new Map();
 let isShuttingDown = false;
@@ -1488,65 +1678,6 @@ async function emitPresenceSnapshot(socket, userId) {
 }
 
 
-// LIVE VIDEO CALL — faol qo'ng'iroqlar holati
-const activeVideoCalls = new Map();
-// Qo'ng'iroq tarixini saqlash va ikkala tomonga yuborish.
-async function persistVideoCall(call, status) {
-    const allowedStatuses = ['completed', 'missed', 'declined', 'failed', 'cancelled'];
-    if (!call?.callId || !call?.conversationId || !allowedStatuses.includes(status)) {
-        throw new Error('Video qo\'ng\'iroq ma\'lumotlari noto\'g\'ri.');
-    }
-    const conversation = await Conversation.findOne({
-        _id: call.conversationId,
-        participants: { $all: [call.callerId, call.calleeId], $size: 2 }
-    });
-    if (!conversation) throw new Error('Suhbat topilmadi.');
-    const systemKey = 'video-call-' + call.callId;
-    const existing = await Message.findOne({ conversation: conversation._id, systemKey });
-    if (existing) return existing;
-    const endedAt = call.endedAt ? new Date(call.endedAt) : new Date();
-    const connectedAt = call.connectedAt ? new Date(call.connectedAt) : null;
-    const durationSeconds = status === 'completed' && connectedAt
-        ? Math.max(0, Math.floor((endedAt.getTime() - connectedAt.getTime()) / 1000))
-        : 0;
-    const labels = {
-        completed: 'Video qo\'ng\'iroq yakunlandi',
-        missed: 'O\'tkazib yuborilgan video qo\'ng\'iroq',
-        declined: 'Video qo\'ng\'iroq rad etildi',
-        failed: 'Video qo\'ng\'iroq amalga oshmadi',
-        cancelled: 'Video qo\'ng\'iroq bekor qilindi'
-    };
-    const message = await Message.create({
-        conversation: conversation._id,
-        sender: call.callerId,
-        receiver: call.calleeId,
-        type: 'video-call',
-        text: labels[status],
-        callData: { callId: call.callId, status, durationSeconds, connectedAt, endedAt },
-        systemKey,
-        isRead: status !== 'missed',
-        readAt: status === 'missed' ? null : endedAt
-    });
-    const update = {
-        $set: { lastMessage: message._id, lastMessageText: labels[status], lastMessageAt: message.createdAt }
-    };
-    if (status === 'missed') {
-        update.$inc = {};
-        update.$inc['unreadCounts.' + String(call.calleeId)] = 1;
-    }
-    await Conversation.updateOne({ _id: conversation._id }, update);
-    const response = {
-        id: String(message._id), _id: String(message._id),
-        conversationId: String(conversation._id),
-        senderId: String(call.callerId), receiverId: String(call.calleeId),
-        type: 'video-call', text: labels[status], imageUrl: null,
-        callData: message.callData, isRead: message.isRead, createdAt: message.createdAt
-    };
-    io.to('user:' + call.callerId).emit('message:new', response);
-    io.to('user:' + call.calleeId).emit('message:new', response);
-    return message;
-}
-
 io.on("connection", async socket => {
     const userId = String(socket.userId);
 
@@ -1572,358 +1703,7 @@ io.on("connection", async socket => {
         await updateOnlineStatus(userId, true).catch(() => {});
     }
 
-    // Client kontaktlar ro'yxatini keyinroq yuklasa ham status yo'qolib ketmaydi.
     await emitPresenceSnapshot(socket, userId);
-
-    // ======================================================
-    // LIVE VIDEO CALL — SERVER-SIDE SIGNALING
-    // Mustaqil video qo'ng'iroq — suhbat ishtirokchilari uchun
-    // ======================================================
-
-    socket.on("video-call:invite", async payload => {
-        try {
-            const conversationId = String(payload?.conversationId || "");
-
-            if (!isValidObjectId(conversationId)) {
-                return socket.emit("video-call:error", {
-                    message: "Suhbat identifikatori noto'g'ri."
-                });
-            }
-
-            const conversation = await Conversation.findOne({
-                _id: conversationId,
-                participants: userId
-            });
-
-            if (
-                !conversation ||
-                conversation.participants.length !== 2
-            ) {
-                return socket.emit("video-call:error", {
-                    message: "Video qo'ng'iroq uchun ikkala tomon tanishuvga rozilik bergan bo'lishi kerak."
-                });
-            }
-
-            const otherUserId = String(
-                conversation.participants.find(
-                    participant => String(participant) !== userId
-                )
-            );
-
-            if (!otherUserId || otherUserId === userId) {
-                return socket.emit("video-call:error", {
-                    message: "Suhbatdoshingiz aniqlanmadi."
-                });
-            }
-
-            if (await usersAreBlocked(userId, otherUserId)) {
-                return socket.emit("video-call:error", {
-                    message: "Bloklangan foydalanuvchiga qo'ng'iroq qilib bo'lmaydi."
-                });
-            }
-
-            for (const existingCall of activeVideoCalls.values()) {
-                if (
-                    existingCall.callerId === userId ||
-                    existingCall.calleeId === userId ||
-                    existingCall.callerId === otherUserId ||
-                    existingCall.calleeId === otherUserId
-                ) {
-                    return socket.emit("video-call:error", {
-                        message: "Siz yoki suhbatdoshingiz boshqa qo'ng'iroqda."
-                    });
-                }
-            }
-
-            const call = {
-                callId: randomUUID(),
-                conversationId,
-                callerId: userId,
-                calleeId: otherUserId,
-                status: "ringing",
-                connectedAt: null,
-                endedAt: null,
-                timer: null
-            };
-
-            call.timer = setTimeout(async () => {
-                if (activeVideoCalls.get(conversationId) !== call) return;
-
-                activeVideoCalls.delete(conversationId);
-                call.endedAt = Date.now();
-
-                try {
-                    await persistVideoCall(call, "missed");
-                } catch (error) {
-                    console.error("MISSED VIDEO CALL SAVE ERROR:", error);
-                }
-
-                io.to(`user:${userId}`).emit("video-call:no-answer", {
-                    conversationId
-                });
-
-                io.to(`user:${otherUserId}`).emit("video-call:missed", {
-                    conversationId,
-                    callerId: userId
-                });
-            }, 45000);
-
-            activeVideoCalls.set(conversationId, call);
-
-            io.to(`user:${otherUserId}`).emit("video-call:incoming", {
-                conversationId,
-                callerId: userId
-            });
-
-            socket.emit("video-call:ringing", { conversationId });
-        } catch (error) {
-            console.error("VIDEO CALL INVITE ERROR:", error);
-            socket.emit("video-call:error", {
-                message: "Qo'ng'iroqni boshlashda xatolik yuz berdi."
-            });
-        }
-    });
-
-    socket.on("video-call:accept", async payload => {
-        const conversationId = String(payload?.conversationId || "");
-        const call = activeVideoCalls.get(conversationId);
-
-        try {
-            if (
-                !isValidObjectId(conversationId) ||
-                !call ||
-                call.status !== "ringing" ||
-                call.calleeId !== userId
-            ) {
-                return socket.emit("video-call:error", {
-                    message: "Bu qo'ng'iroqni qabul qilib bo'lmaydi."
-                });
-            }
-
-            const conversation = await Conversation.findOne({
-                _id: conversationId,
-                participants: userId
-            });
-
-            if (
-                !conversation ||
-                await usersAreBlocked(call.callerId, call.calleeId)
-            ) {
-                clearTimeout(call.timer);
-                activeVideoCalls.delete(conversationId);
-                call.endedAt = Date.now();
-
-                try {
-                    await persistVideoCall(call, "cancelled");
-                } catch (saveError) {
-                    console.error("ACCEPT PERMISSION CALL SAVE ERROR:", saveError);
-                }
-
-                io.to(`user:${call.callerId}`).emit("video-call:ended", {
-                    conversationId
-                });
-
-                return socket.emit("video-call:error", {
-                    message: "Qo'ng'iroq uchun ruxsat mavjud emas."
-                });
-            }
-
-            clearTimeout(call.timer);
-            call.timer = null;
-            call.status = "active";
-
-            io.to(`user:${call.callerId}`).emit("video-call:accepted", {
-                conversationId,
-                userId
-            });
-        } catch (error) {
-            console.error("VIDEO CALL ACCEPT ERROR:", error);
-
-            if (call && activeVideoCalls.get(conversationId) === call) {
-                clearTimeout(call.timer);
-                activeVideoCalls.delete(conversationId);
-                call.endedAt = Date.now();
-
-                try {
-                    await persistVideoCall(call, "failed");
-                } catch (saveError) {
-                    console.error("ACCEPT ERROR CALL SAVE ERROR:", saveError);
-                }
-
-                io.to(`user:${call.callerId}`).emit("video-call:ended", {
-                    conversationId
-                });
-                io.to(`user:${call.calleeId}`).emit("video-call:ended", {
-                    conversationId
-                });
-            }
-
-            socket.emit("video-call:error", {
-                message: "Qo'ng'iroqni qabul qilishda server xatosi yuz berdi."
-            });
-        }
-    });
-
-    socket.on("video-call:decline", async payload => {
-        const conversationId = String(payload?.conversationId || "");
-        const call = activeVideoCalls.get(conversationId);
-
-        if (!call || call.calleeId !== userId || call.status !== "ringing") {
-            return;
-        }
-
-        clearTimeout(call.timer);
-        activeVideoCalls.delete(conversationId);
-        call.endedAt = Date.now();
-
-        try {
-            await persistVideoCall(call, "declined");
-        } catch (error) {
-            console.error("DECLINED VIDEO CALL SAVE ERROR:", error);
-        }
-
-        io.to(`user:${call.callerId}`).emit("video-call:declined", {
-            conversationId
-        });
-    });
-
-    socket.on("video-call:end", async payload => {
-        const conversationId = String(payload?.conversationId || "");
-        const call = activeVideoCalls.get(conversationId);
-
-        if (
-            !call ||
-            (call.callerId !== userId && call.calleeId !== userId)
-        ) {
-            return;
-        }
-
-        clearTimeout(call.timer);
-        activeVideoCalls.delete(conversationId);
-        call.endedAt = Date.now();
-
-        try {
-            await persistVideoCall(
-                call,
-                call.connectedAt ? "completed" : "cancelled"
-            );
-        } catch (error) {
-            console.error("ENDED VIDEO CALL SAVE ERROR:", error);
-        }
-
-        const otherUserId =
-            call.callerId === userId ? call.calleeId : call.callerId;
-
-        io.to(`user:${otherUserId}`).emit("video-call:ended", {
-            conversationId
-        });
-    });
-
-    socket.on("video-call:connected", payload => {
-        const conversationId = String(payload?.conversationId || "");
-        const call = activeVideoCalls.get(conversationId);
-
-        if (
-            !isValidObjectId(conversationId) ||
-            !call ||
-            call.status !== "active" ||
-            (call.callerId !== userId && call.calleeId !== userId)
-        ) {
-            return;
-        }
-
-        // Ikkala tomon yuborsa ham vaqt faqat bir marta belgilanadi.
-        if (!call.connectedAt) {
-            call.connectedAt = Date.now();
-        }
-    });
-
-    socket.on("video-call:signal", async payload => {
-        const conversationId = String(payload?.conversationId || "");
-        const signalType = payload?.signalType;
-        const signal = payload?.signal;
-        const call = activeVideoCalls.get(conversationId);
-
-        try {
-            if (
-                !call ||
-                call.status !== "active" ||
-                (call.callerId !== userId && call.calleeId !== userId) ||
-                !["offer", "answer", "ice-candidate"].includes(signalType) ||
-                !signal
-            ) {
-                return;
-            }
-
-            const signalSize = JSON.stringify(signal).length;
-            if (signalSize > 65536) return;
-
-            const conversation = await Conversation.findOne({
-                _id: conversationId,
-                participants: userId
-            });
-
-            if (
-                !conversation ||
-                await usersAreBlocked(call.callerId, call.calleeId)
-            ) {
-                clearTimeout(call.timer);
-                activeVideoCalls.delete(conversationId);
-                call.endedAt = Date.now();
-
-                try {
-                    await persistVideoCall(
-                        call,
-                        call.connectedAt ? "completed" : "failed"
-                    );
-                } catch (saveError) {
-                    console.error("SIGNAL PERMISSION CALL SAVE ERROR:", saveError);
-                }
-
-                io.to(`user:${call.callerId}`).emit("video-call:ended", {
-                    conversationId
-                });
-                io.to(`user:${call.calleeId}`).emit("video-call:ended", {
-                    conversationId
-                });
-                return;
-            }
-
-            const otherUserId =
-                call.callerId === userId ? call.calleeId : call.callerId;
-
-            io.to(`user:${otherUserId}`).emit("video-call:signal", {
-                conversationId,
-                signalType,
-                signal,
-                fromUserId: userId
-            });
-        } catch (error) {
-            console.error("VIDEO CALL SIGNAL ERROR:", error);
-
-            if (activeVideoCalls.get(conversationId) === call && call) {
-                clearTimeout(call.timer);
-                activeVideoCalls.delete(conversationId);
-                call.endedAt = Date.now();
-
-                try {
-                    await persistVideoCall(
-                        call,
-                        call.connectedAt ? "completed" : "failed"
-                    );
-                } catch (saveError) {
-                    console.error("SIGNAL ERROR CALL SAVE ERROR:", saveError);
-                }
-
-                io.to(`user:${call.callerId}`).emit("video-call:ended", {
-                    conversationId
-                });
-                io.to(`user:${call.calleeId}`).emit("video-call:ended", {
-                    conversationId
-                });
-            }
-        }
-    });
 
     // Foydalanuvchi suhbat xonasiga ulanadi.
     socket.on("conversation:join", async conversationId => {
@@ -2010,30 +1790,6 @@ io.on("connection", async socket => {
     // Mongo adapter bilan barcha Function instance'lardagi ulanishlarni hisoblaymiz.
     const remainingSockets = await getUserSocketCount(userId);
     if (remainingSockets > 0) return;
-
-    // Oxirgi Socket uzilganda foydalanuvchining qo'ng'iroqlarini tozalash.
-    for (const [conversationId, call] of activeVideoCalls.entries()) {
-        if (call.callerId !== userId && call.calleeId !== userId) continue;
-        if (call.status === "ringing") continue;
-
-        clearTimeout(call.timer);
-        activeVideoCalls.delete(conversationId);
-        call.endedAt = Date.now();
-
-        if (!isShuttingDown) {
-            try {
-                await persistVideoCall(
-                    call,
-                    call.connectedAt ? "completed" : "cancelled"
-                );
-            } catch (error) {
-                console.error("DISCONNECT VIDEO CALL SAVE ERROR:", error);
-            }
-        }
-
-        const otherUserId = call.callerId === userId ? call.calleeId : call.callerId;
-        io.to(`user:${otherUserId}`).emit("video-call:ended", { conversationId });
-    }
 
     if (!isShuttingDown) {
         await updateOnlineStatus(userId, false).catch(error => {
@@ -3101,6 +2857,13 @@ app.get(
     })
 );
 
+app.use("/api/diamond-payments", createDiamondPaymentRouter({
+    requireAuth,
+    getR2Client,
+    io,
+    schedulePushNotification
+}));
+
 // Foydalanuvchining bloklanganlar ro'yxatini olish.
 app.get(
     "/api/blocked-users",
@@ -3348,6 +3111,75 @@ app.post("/api/auth/logout", requireAuth, asyncHandler(async (req, res) => {
     });
 }));
 
+async function createDeletionJobForUser(user) {
+    const requestToken = randomBytes(32).toString("base64url");
+    let job = await AccountDeletionJob.findOne({ userId: user._id });
+    if (job?.status === "processing") {
+        throw Object.assign(new Error("Akkauntni o‘chirish jarayoni davom etmoqda."), { statusCode: 409 });
+    }
+    if (job) {
+        job.status = "pending";
+        job.tokenHash = hashAuthCode(requestToken);
+        job.expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+        job.lastErrorCode = "";
+        await job.save();
+    } else {
+        job = await AccountDeletionJob.create({
+            userId: user._id,
+            tokenHash: hashAuthCode(requestToken),
+            status: "pending",
+            expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+        });
+    }
+    return { job, requestToken };
+}
+
+app.delete("/api/account", accountDeletionLimiter, requireAuth, asyncHandler(async (req, res) => {
+    const password = String(req.body?.password || "");
+    const user = await User.findById(req.user._id).select("+password +telegramChatId");
+    if (!user?.password || !password || !(await bcrypt.compare(password, user.password))) {
+        return sendError(res, 401, "Parol noto‘g‘ri. Akkaunt o‘chmadi.");
+    }
+    const { job, requestToken } = await createDeletionJobForUser(user);
+    const result = await completeAccountDeletion(user, job);
+    clearAuthCookie(res);
+    clearDeviceCookie(res);
+    return res.json({ ...result, requestToken, message: "Akkaunt va unga bog‘liq ma’lumotlar o‘chirildi." });
+}));
+
+app.post("/api/public/account-deletion-requests", accountDeletionLimiter, asyncHandler(async (req, res) => {
+    const username = cleanText(req.body?.username, 30).toLowerCase();
+    const password = String(req.body?.password || "");
+    if (!/^[a-z0-9_]{3,30}$/.test(username) || !password) {
+        return sendError(res, 400, "Login va parolni kiriting.");
+    }
+    const user = await User.findOne({ username }).select("+password +telegramChatId");
+    if (!user?.password || !(await bcrypt.compare(password, user.password))) {
+        return sendError(res, 401, "Login yoki parol noto‘g‘ri.");
+    }
+    const { job, requestToken } = await createDeletionJobForUser(user);
+    const result = await completeAccountDeletion(user, job);
+    return res.json({ ...result, requestToken, message: "Akkaunt va unga bog‘liq ma’lumotlar o‘chirildi." });
+}));
+
+app.get("/api/public/account-deletion-requests/:token", accountDeletionLimiter, asyncHandler(async (req, res) => {
+    const token = String(req.params.token || "");
+    if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return sendError(res, 404, "So‘rov topilmadi.");
+    const job = await AccountDeletionJob.findOne({
+        tokenHash: hashAuthCode(token),
+        expiresAt: { $gt: new Date() }
+    }).select("status attempts updatedAt").lean();
+    if (!job) return sendError(res, 404, "So‘rov topilmadi yoki muddati tugagan.");
+    return res.json({ success: true, status: job.status, updatedAt: job.updatedAt });
+}));
+
+app.get("/api/public/compliance-config", async (req, res) => {
+    return res.json({
+        appName: "Sovchilar",
+        contactEmail: process.env.PRIVACY_CONTACT_EMAIL || process.env.SUPPORT_EMAIL || ""
+    });
+});
+
 // ======================================================
 // 10. PROFILE ROUTES
 // ======================================================
@@ -3482,19 +3314,29 @@ app.put(
 
 app.get(
     "/api/users/:id/avatar",
+    requireAuth,
     asyncHandler(async (req, res) => {
         if (!isValidObjectId(req.params.id)) {
             return sendError(res, 400, "Foydalanuvchi ID noto'g'ri.");
         }
 
-        const user = await User.findById(req.params.id).select("avatar");
+        const user = await User.findOne({ _id: req.params.id, isActive: true }).select("avatar");
 
         if (!user || !user.avatar?.data) {
             return sendError(res, 404, "Rasm topilmadi.");
         }
 
+        if (String(req.user._id) !== String(req.params.id) && await Block.exists({
+            $or: [
+                { blocker: req.user._id, blocked: req.params.id },
+                { blocker: req.params.id, blocked: req.user._id }
+            ]
+        })) {
+            return sendError(res, 403, "Bu rasmga kirish mumkin emas.");
+        }
+
         res.set("Content-Type", user.avatar.contentType || "image/webp");
-       res.set("Cache-Control", "no-cache");
+        res.set("Cache-Control", "private, no-store");
         res.send(user.avatar.data);
     })
 );
@@ -3833,8 +3675,8 @@ app.get(
         const messages = await Message.find({
             conversation: conversationId
         })
-            // Tarix ro'yxatida rasmning Buffer ma'lumotini yubormaymiz.
-            .select("-image.data")
+            // Tarix ro'yxatida media Bufferlarini API javobiga qo'shmaymiz.
+            .select("-image.data -audio.data")
             .sort({ createdAt: -1 })
             .skip((page - 1) * limit)
             .limit(limit)
@@ -3910,7 +3752,7 @@ app.get(
 app.post(
     "/api/messages",
     requireAuth,
-    upload.single("image"),
+    chatUpload.single("image"),
     asyncHandler(async (req, res) => {
         if (!isProfileComplete(req.user)) {
             return sendError(res, 403, "Xabar yuborishdan oldin profilingizni to'liq to'ldiring.");
@@ -3918,14 +3760,17 @@ app.post(
 
         const conversationId = req.body.conversationId;
         const text = cleanText(req.body.text, 5000);
-        const file = req.file;
+        const imageFile = req.file || null;
 
         if (!isValidObjectId(conversationId)) {
             return sendError(res, 400, "Suhbat ID noto'g'ri.");
         }
 
-        if (!text && !file) {
+        if (!text && !imageFile) {
             return sendError(res, 400, "Xabar yoki rasm yuborilishi kerak.");
+        }
+        if (text && imageFile) {
+            return sendError(res, 400, "Rasmni alohida yuboring.");
         }
 
         const conversation = await Conversation.findOne({
@@ -3951,25 +3796,23 @@ app.post(
         }
 
         let image = null;
-
-        if (file) {
-            image = await processAvatar(file);
+        if (imageFile) {
+            image = await processAvatar(imageFile);
         }
 
-        const messageType = file ? "image" : "text";
+        const messageType = imageFile ? "image" : "text";
+        const previewText = imageFile ? "📷 Rasm" : text;
 
         const message = await Message.create({
             conversation: conversation._id,
             sender: req.user._id,
             receiver,
             type: messageType,
-            text: file ? "" : text,
+            text: imageFile ? "" : text,
             image,
             isRead: false,
             readAt: null
         });
-
-        const previewText = file ? "📷 Rasm" : text;
 
         const receiverId = String(receiver);
         const updatedConversation = await Conversation.findOneAndUpdate(
@@ -3994,7 +3837,7 @@ app.post(
             receiverId,
             type: messageType,
             text: message.text,
-            imageUrl: file
+            imageUrl: imageFile
                 ? `/api/messages/${message._id}/image`
                 : null,
             isRead: false,
@@ -5207,11 +5050,24 @@ app.get(
             }
         }
 
+        const revokedSessionCutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        const sessionCleanup = await AuthSession.deleteMany({
+            $or: [
+                { expiresAt: { $lte: now } },
+                { revokedAt: { $lte: revokedSessionCutoff } }
+            ]
+        });
+        const deviceCleanup = await TrustedDevice.deleteMany({
+            revokedAt: { $lte: revokedSessionCutoff }
+        });
+
         res.json({
             success: true,
             scanned: expiredConversations.length,
             expired,
-            failed
+            failed,
+            expiredSessionsPurged: sessionCleanup.deletedCount,
+            oldRevokedDevicesPurged: deviceCleanup.deletedCount
         });
     })
 );
@@ -5311,6 +5167,10 @@ app.use((req, res) => {
 
 app.use((err, req, res, next) => {
     console.error("SERVER ERROR:", err);
+
+    if (Number.isInteger(err.statusCode) && [400, 401, 403, 404, 409, 429, 503].includes(err.statusCode)) {
+        return sendError(res, err.statusCode, err.message || "So‘rov bajarilmadi.");
+    }
 
     if (err instanceof multer.MulterError) {
         if (err.code === "LIMIT_FILE_SIZE") {
@@ -5414,6 +5274,7 @@ async function shutdown(signal) {
 
 
 export default server;
+export { io };
 
 if (!process.env.VERCEL) {
     process.once("SIGINT", () => shutdown("SIGINT"));

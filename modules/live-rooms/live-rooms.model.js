@@ -10,7 +10,26 @@ const liveRoomSchema = new Schema({
     ownerId: {
         type: Schema.Types.ObjectId,
         ref: "User",
-        required: true,
+        default: null,
+        index: true
+    },
+
+    // Doimiy katalog xonalarida catalogKey mavjud bo'ladi.
+    // Foydalanuvchilar ilovadan xona yaratmaydi.
+    catalogKey: {
+        type: String,
+        trim: true
+    },
+
+    isPermanent: {
+        type: Boolean,
+        default: false,
+        index: true
+    },
+
+    sortOrder: {
+        type: Number,
+        default: 0,
         index: true
     },
 
@@ -97,8 +116,7 @@ const liveRoomSchema = new Schema({
         type: Number,
         default: 6,
         min: 2,
-        max: 6,
-        immutable: true
+        max: 6
     },
 
     activeVideoSeatNumbers: {
@@ -166,6 +184,11 @@ const liveRoomSchema = new Schema({
 
 liveRoomSchema.index({ status: 1, createdAt: -1 });
 liveRoomSchema.index({ ownerId: 1, status: 1 });
+liveRoomSchema.index({ isPermanent: 1, sortOrder: 1, status: 1 });
+liveRoomSchema.index(
+    { catalogKey: 1 },
+    { unique: true, partialFilterExpression: { catalogKey: { $type: "string" } } }
+);
 liveRoomSchema.index(
     { roomNumber: 1 },
     {
@@ -229,6 +252,13 @@ const liveRoomParticipantSchema = new Schema({
     joinedAt: {
         type: Date,
         default: Date.now
+    },
+
+    // Socket heartbeat: ilova yopilsa yoki aloqa uzilsa bo'sh joyni tiklash uchun.
+    lastHeartbeatAt: {
+        type: Date,
+        default: Date.now,
+        index: true
     },
 
     leftAt: {
@@ -296,18 +326,8 @@ liveRoomParticipantSchema.index(
     }
 );
 
-// Bitta foydalanuvchi global miqyosda faqat bitta faol video qatnashchi bo'ladi.
-liveRoomParticipantSchema.index(
-    { userId: 1 },
-    {
-        unique: true,
-        partialFilterExpression: {
-            status: "active",
-            isVideoParticipant: true
-        }
-    }
-);
-
+// Bir foydalanuvchining boshqa katalog xonalariga kirishini service tranzaksiyasi
+// nazorat qiladi. Eski userId_1 global indeks katalog migratsiyasida olib tashlanadi.
 // Bitta xonadagi faol video joyi ikki marta band qilinmaydi.
 liveRoomParticipantSchema.index(
     { roomId: 1, seatNumber: 1 },

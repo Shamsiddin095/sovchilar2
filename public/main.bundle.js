@@ -1,530 +1,601 @@
 (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __esm = (fn, res, err) => function __init() {
+    if (err) throw err[0];
+    try {
+      return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+    } catch (e) {
+      throw err = [e], e;
+    }
+  };
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+
   // node_modules/@capacitor/core/dist/index.js
-  var ExceptionCode;
-  (function(ExceptionCode2) {
-    ExceptionCode2["Unimplemented"] = "UNIMPLEMENTED";
-    ExceptionCode2["Unavailable"] = "UNAVAILABLE";
-  })(ExceptionCode || (ExceptionCode = {}));
-  var CapacitorException = class extends Error {
-    constructor(message, code, data) {
-      super(message);
-      this.message = message;
-      this.code = code;
-      this.data = data;
-    }
-  };
-  var getPlatformId = (win) => {
-    var _a, _b;
-    if (win === null || win === void 0 ? void 0 : win.androidBridge) {
-      return "android";
-    } else if ((_b = (_a = win === null || win === void 0 ? void 0 : win.webkit) === null || _a === void 0 ? void 0 : _a.messageHandlers) === null || _b === void 0 ? void 0 : _b.bridge) {
-      return "ios";
-    } else {
-      return "web";
-    }
-  };
-  var createCapacitor = (win) => {
-    const capCustomPlatform = win.CapacitorCustomPlatform || null;
-    const cap = win.Capacitor || {};
-    const Plugins = cap.Plugins = cap.Plugins || {};
-    const getPlatform = () => {
-      return capCustomPlatform !== null ? capCustomPlatform.name : getPlatformId(win);
-    };
-    const isNativePlatform = () => getPlatform() !== "web";
-    const isPluginAvailable = (pluginName) => {
-      const plugin = registeredPlugins.get(pluginName);
-      if (plugin === null || plugin === void 0 ? void 0 : plugin.platforms.has(getPlatform())) {
-        return true;
-      }
-      if (getPluginHeader(pluginName)) {
-        return true;
-      }
-      return false;
-    };
-    const getPluginHeader = (pluginName) => {
-      var _a;
-      return (_a = cap.PluginHeaders) === null || _a === void 0 ? void 0 : _a.find((h) => h.name === pluginName);
-    };
-    const handleError = (err) => win.console.error(err);
-    const registeredPlugins = /* @__PURE__ */ new Map();
-    const registerPlugin2 = (pluginName, jsImplementations = {}) => {
-      const registeredPlugin = registeredPlugins.get(pluginName);
-      if (registeredPlugin) {
-        console.warn(`Capacitor plugin "${pluginName}" already registered. Cannot register plugins twice.`);
-        return registeredPlugin.proxy;
-      }
-      const platform = getPlatform();
-      const pluginHeader = getPluginHeader(pluginName);
-      let jsImplementation;
-      const loadPluginImplementation = async () => {
-        if (!jsImplementation && platform in jsImplementations) {
-          jsImplementation = typeof jsImplementations[platform] === "function" ? jsImplementation = await jsImplementations[platform]() : jsImplementation = jsImplementations[platform];
-        } else if (capCustomPlatform !== null && !jsImplementation && "web" in jsImplementations) {
-          jsImplementation = typeof jsImplementations["web"] === "function" ? jsImplementation = await jsImplementations["web"]() : jsImplementation = jsImplementations["web"];
+  var ExceptionCode, CapacitorException, getPlatformId, createCapacitor, initCapacitorGlobal, Capacitor, registerPlugin, WebPlugin, encode, decode, CapacitorCookiesPluginWeb, CapacitorCookies, readBlobAsBase64, normalizeHttpHeaders, buildUrlParams, buildRequestInit, CapacitorHttpPluginWeb, CapacitorHttp, SystemBarsStyle, SystemBarType, SystemBarsPluginWeb, SystemBars;
+  var init_dist = __esm({
+    "node_modules/@capacitor/core/dist/index.js"() {
+      (function(ExceptionCode2) {
+        ExceptionCode2["Unimplemented"] = "UNIMPLEMENTED";
+        ExceptionCode2["Unavailable"] = "UNAVAILABLE";
+      })(ExceptionCode || (ExceptionCode = {}));
+      CapacitorException = class extends Error {
+        constructor(message, code, data) {
+          super(message);
+          this.message = message;
+          this.code = code;
+          this.data = data;
         }
-        return jsImplementation;
       };
-      const createPluginMethod = (impl, prop) => {
+      getPlatformId = (win) => {
         var _a, _b;
-        if (pluginHeader) {
-          const methodHeader = pluginHeader === null || pluginHeader === void 0 ? void 0 : pluginHeader.methods.find((m) => prop === m.name);
-          if (methodHeader) {
-            if (methodHeader.rtype === "promise") {
-              return (options) => cap.nativePromise(pluginName, prop.toString(), options);
-            } else {
-              return (options, callback) => cap.nativeCallback(pluginName, prop.toString(), options, callback);
-            }
-          } else if (impl) {
-            return (_a = impl[prop]) === null || _a === void 0 ? void 0 : _a.bind(impl);
-          }
-        } else if (impl) {
-          return (_b = impl[prop]) === null || _b === void 0 ? void 0 : _b.bind(impl);
+        if (win === null || win === void 0 ? void 0 : win.androidBridge) {
+          return "android";
+        } else if ((_b = (_a = win === null || win === void 0 ? void 0 : win.webkit) === null || _a === void 0 ? void 0 : _a.messageHandlers) === null || _b === void 0 ? void 0 : _b.bridge) {
+          return "ios";
         } else {
-          throw new CapacitorException(`"${pluginName}" plugin is not implemented on ${platform}`, ExceptionCode.Unimplemented);
+          return "web";
         }
       };
-      const createPluginMethodWrapper = (prop) => {
-        let remove;
-        const wrapper = (...args) => {
-          const p = loadPluginImplementation().then((impl) => {
-            const fn = createPluginMethod(impl, prop);
-            if (fn) {
-              const p2 = fn(...args);
-              remove = p2 === null || p2 === void 0 ? void 0 : p2.remove;
-              return p2;
+      createCapacitor = (win) => {
+        const capCustomPlatform = win.CapacitorCustomPlatform || null;
+        const cap = win.Capacitor || {};
+        const Plugins = cap.Plugins = cap.Plugins || {};
+        const getPlatform = () => {
+          return capCustomPlatform !== null ? capCustomPlatform.name : getPlatformId(win);
+        };
+        const isNativePlatform = () => getPlatform() !== "web";
+        const isPluginAvailable = (pluginName) => {
+          const plugin = registeredPlugins.get(pluginName);
+          if (plugin === null || plugin === void 0 ? void 0 : plugin.platforms.has(getPlatform())) {
+            return true;
+          }
+          if (getPluginHeader(pluginName)) {
+            return true;
+          }
+          return false;
+        };
+        const getPluginHeader = (pluginName) => {
+          var _a;
+          return (_a = cap.PluginHeaders) === null || _a === void 0 ? void 0 : _a.find((h) => h.name === pluginName);
+        };
+        const handleError = (err) => win.console.error(err);
+        const registeredPlugins = /* @__PURE__ */ new Map();
+        const registerPlugin2 = (pluginName, jsImplementations = {}) => {
+          const registeredPlugin = registeredPlugins.get(pluginName);
+          if (registeredPlugin) {
+            console.warn(`Capacitor plugin "${pluginName}" already registered. Cannot register plugins twice.`);
+            return registeredPlugin.proxy;
+          }
+          const platform = getPlatform();
+          const pluginHeader = getPluginHeader(pluginName);
+          let jsImplementation;
+          const loadPluginImplementation = async () => {
+            if (!jsImplementation && platform in jsImplementations) {
+              jsImplementation = typeof jsImplementations[platform] === "function" ? jsImplementation = await jsImplementations[platform]() : jsImplementation = jsImplementations[platform];
+            } else if (capCustomPlatform !== null && !jsImplementation && "web" in jsImplementations) {
+              jsImplementation = typeof jsImplementations["web"] === "function" ? jsImplementation = await jsImplementations["web"]() : jsImplementation = jsImplementations["web"];
+            }
+            return jsImplementation;
+          };
+          const createPluginMethod = (impl, prop) => {
+            var _a, _b;
+            if (pluginHeader) {
+              const methodHeader = pluginHeader === null || pluginHeader === void 0 ? void 0 : pluginHeader.methods.find((m) => prop === m.name);
+              if (methodHeader) {
+                if (methodHeader.rtype === "promise") {
+                  return (options) => cap.nativePromise(pluginName, prop.toString(), options);
+                } else {
+                  return (options, callback) => cap.nativeCallback(pluginName, prop.toString(), options, callback);
+                }
+              } else if (impl) {
+                return (_a = impl[prop]) === null || _a === void 0 ? void 0 : _a.bind(impl);
+              }
+            } else if (impl) {
+              return (_b = impl[prop]) === null || _b === void 0 ? void 0 : _b.bind(impl);
             } else {
-              throw new CapacitorException(`"${pluginName}.${prop}()" is not implemented on ${platform}`, ExceptionCode.Unimplemented);
+              throw new CapacitorException(`"${pluginName}" plugin is not implemented on ${platform}`, ExceptionCode.Unimplemented);
+            }
+          };
+          const createPluginMethodWrapper = (prop) => {
+            let remove;
+            const wrapper = (...args) => {
+              const p = loadPluginImplementation().then((impl) => {
+                const fn = createPluginMethod(impl, prop);
+                if (fn) {
+                  const p2 = fn(...args);
+                  remove = p2 === null || p2 === void 0 ? void 0 : p2.remove;
+                  return p2;
+                } else {
+                  throw new CapacitorException(`"${pluginName}.${prop}()" is not implemented on ${platform}`, ExceptionCode.Unimplemented);
+                }
+              });
+              if (prop === "addListener") {
+                p.remove = async () => remove();
+              }
+              return p;
+            };
+            wrapper.toString = () => `${prop.toString()}() { [capacitor code] }`;
+            Object.defineProperty(wrapper, "name", {
+              value: prop,
+              writable: false,
+              configurable: false
+            });
+            return wrapper;
+          };
+          const addListener = createPluginMethodWrapper("addListener");
+          const removeListener = createPluginMethodWrapper("removeListener");
+          const addListenerNative = (eventName, callback) => {
+            const call = addListener({ eventName }, callback).then((callbackId) => callbackId);
+            const remove = async () => {
+              const callbackId = await call;
+              await removeListener({
+                eventName,
+                callbackId
+              });
+            };
+            const p = new Promise((resolve) => call.then(() => resolve({ remove })));
+            p.remove = async () => {
+              console.warn(`Using addListener() without 'await' is deprecated.`);
+              await remove();
+            };
+            return p;
+          };
+          const proxy = new Proxy({}, {
+            get(_, prop) {
+              switch (prop) {
+                // https://github.com/facebook/react/issues/20030
+                case "$$typeof":
+                  return void 0;
+                case "toJSON":
+                  return () => ({});
+                case "addListener":
+                  return pluginHeader ? addListenerNative : addListener;
+                case "removeListener":
+                  return removeListener;
+                default:
+                  return createPluginMethodWrapper(prop);
+              }
             }
           });
-          if (prop === "addListener") {
-            p.remove = async () => remove();
-          }
-          return p;
-        };
-        wrapper.toString = () => `${prop.toString()}() { [capacitor code] }`;
-        Object.defineProperty(wrapper, "name", {
-          value: prop,
-          writable: false,
-          configurable: false
-        });
-        return wrapper;
-      };
-      const addListener = createPluginMethodWrapper("addListener");
-      const removeListener = createPluginMethodWrapper("removeListener");
-      const addListenerNative = (eventName, callback) => {
-        const call = addListener({ eventName }, callback).then((callbackId) => callbackId);
-        const remove = async () => {
-          const callbackId = await call;
-          await removeListener({
-            eventName,
-            callbackId
+          Plugins[pluginName] = proxy;
+          registeredPlugins.set(pluginName, {
+            name: pluginName,
+            proxy,
+            platforms: /* @__PURE__ */ new Set([...Object.keys(jsImplementations), ...pluginHeader ? [platform] : []])
           });
+          return proxy;
         };
-        const p = new Promise((resolve) => call.then(() => resolve({ remove })));
-        p.remove = async () => {
-          console.warn(`Using addListener() without 'await' is deprecated.`);
-          await remove();
-        };
-        return p;
+        if (!cap.convertFileSrc) {
+          cap.convertFileSrc = (filePath) => filePath;
+        }
+        cap.getPlatform = getPlatform;
+        cap.handleError = handleError;
+        cap.isNativePlatform = isNativePlatform;
+        cap.isPluginAvailable = isPluginAvailable;
+        cap.registerPlugin = registerPlugin2;
+        cap.Exception = CapacitorException;
+        cap.DEBUG = !!cap.DEBUG;
+        cap.isLoggingEnabled = !!cap.isLoggingEnabled;
+        return cap;
       };
-      const proxy = new Proxy({}, {
-        get(_, prop) {
-          switch (prop) {
-            // https://github.com/facebook/react/issues/20030
-            case "$$typeof":
-              return void 0;
-            case "toJSON":
-              return () => ({});
-            case "addListener":
-              return pluginHeader ? addListenerNative : addListener;
-            case "removeListener":
-              return removeListener;
-            default:
-              return createPluginMethodWrapper(prop);
+      initCapacitorGlobal = (win) => win.Capacitor = createCapacitor(win);
+      Capacitor = /* @__PURE__ */ initCapacitorGlobal(typeof globalThis !== "undefined" ? globalThis : typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : typeof global !== "undefined" ? global : {});
+      registerPlugin = Capacitor.registerPlugin;
+      WebPlugin = class {
+        constructor() {
+          this.listeners = {};
+          this.retainedEventArguments = {};
+          this.windowListeners = {};
+        }
+        addListener(eventName, listenerFunc) {
+          let firstListener = false;
+          const listeners = this.listeners[eventName];
+          if (!listeners) {
+            this.listeners[eventName] = [];
+            firstListener = true;
+          }
+          this.listeners[eventName].push(listenerFunc);
+          const windowListener = this.windowListeners[eventName];
+          if (windowListener && !windowListener.registered) {
+            this.addWindowListener(windowListener);
+          }
+          if (firstListener) {
+            this.sendRetainedArgumentsForEvent(eventName);
+          }
+          const remove = async () => this.removeListener(eventName, listenerFunc);
+          const p = Promise.resolve({ remove });
+          return p;
+        }
+        async removeAllListeners() {
+          this.listeners = {};
+          for (const listener in this.windowListeners) {
+            this.removeWindowListener(this.windowListeners[listener]);
+          }
+          this.windowListeners = {};
+        }
+        notifyListeners(eventName, data, retainUntilConsumed) {
+          const listeners = this.listeners[eventName];
+          if (!listeners) {
+            if (retainUntilConsumed) {
+              let args = this.retainedEventArguments[eventName];
+              if (!args) {
+                args = [];
+              }
+              args.push(data);
+              this.retainedEventArguments[eventName] = args;
+            }
+            return;
+          }
+          listeners.forEach((listener) => listener(data));
+        }
+        hasListeners(eventName) {
+          var _a;
+          return !!((_a = this.listeners[eventName]) === null || _a === void 0 ? void 0 : _a.length);
+        }
+        registerWindowListener(windowEventName, pluginEventName) {
+          this.windowListeners[pluginEventName] = {
+            registered: false,
+            windowEventName,
+            pluginEventName,
+            handler: (event) => {
+              this.notifyListeners(pluginEventName, event);
+            }
+          };
+        }
+        unimplemented(msg = "not implemented") {
+          return new Capacitor.Exception(msg, ExceptionCode.Unimplemented);
+        }
+        unavailable(msg = "not available") {
+          return new Capacitor.Exception(msg, ExceptionCode.Unavailable);
+        }
+        async removeListener(eventName, listenerFunc) {
+          const listeners = this.listeners[eventName];
+          if (!listeners) {
+            return;
+          }
+          const index = listeners.indexOf(listenerFunc);
+          if (index !== -1) {
+            this.listeners[eventName].splice(index, 1);
+          }
+          if (!this.listeners[eventName].length) {
+            this.removeWindowListener(this.windowListeners[eventName]);
           }
         }
-      });
-      Plugins[pluginName] = proxy;
-      registeredPlugins.set(pluginName, {
-        name: pluginName,
-        proxy,
-        platforms: /* @__PURE__ */ new Set([...Object.keys(jsImplementations), ...pluginHeader ? [platform] : []])
-      });
-      return proxy;
-    };
-    if (!cap.convertFileSrc) {
-      cap.convertFileSrc = (filePath) => filePath;
-    }
-    cap.getPlatform = getPlatform;
-    cap.handleError = handleError;
-    cap.isNativePlatform = isNativePlatform;
-    cap.isPluginAvailable = isPluginAvailable;
-    cap.registerPlugin = registerPlugin2;
-    cap.Exception = CapacitorException;
-    cap.DEBUG = !!cap.DEBUG;
-    cap.isLoggingEnabled = !!cap.isLoggingEnabled;
-    return cap;
-  };
-  var initCapacitorGlobal = (win) => win.Capacitor = createCapacitor(win);
-  var Capacitor = /* @__PURE__ */ initCapacitorGlobal(typeof globalThis !== "undefined" ? globalThis : typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : typeof global !== "undefined" ? global : {});
-  var registerPlugin = Capacitor.registerPlugin;
-  var WebPlugin = class {
-    constructor() {
-      this.listeners = {};
-      this.retainedEventArguments = {};
-      this.windowListeners = {};
-    }
-    addListener(eventName, listenerFunc) {
-      let firstListener = false;
-      const listeners = this.listeners[eventName];
-      if (!listeners) {
-        this.listeners[eventName] = [];
-        firstListener = true;
-      }
-      this.listeners[eventName].push(listenerFunc);
-      const windowListener = this.windowListeners[eventName];
-      if (windowListener && !windowListener.registered) {
-        this.addWindowListener(windowListener);
-      }
-      if (firstListener) {
-        this.sendRetainedArgumentsForEvent(eventName);
-      }
-      const remove = async () => this.removeListener(eventName, listenerFunc);
-      const p = Promise.resolve({ remove });
-      return p;
-    }
-    async removeAllListeners() {
-      this.listeners = {};
-      for (const listener in this.windowListeners) {
-        this.removeWindowListener(this.windowListeners[listener]);
-      }
-      this.windowListeners = {};
-    }
-    notifyListeners(eventName, data, retainUntilConsumed) {
-      const listeners = this.listeners[eventName];
-      if (!listeners) {
-        if (retainUntilConsumed) {
-          let args = this.retainedEventArguments[eventName];
+        addWindowListener(handle) {
+          window.addEventListener(handle.windowEventName, handle.handler);
+          handle.registered = true;
+        }
+        removeWindowListener(handle) {
+          if (!handle) {
+            return;
+          }
+          window.removeEventListener(handle.windowEventName, handle.handler);
+          handle.registered = false;
+        }
+        sendRetainedArgumentsForEvent(eventName) {
+          const args = this.retainedEventArguments[eventName];
           if (!args) {
-            args = [];
+            return;
           }
-          args.push(data);
-          this.retainedEventArguments[eventName] = args;
+          delete this.retainedEventArguments[eventName];
+          args.forEach((arg) => {
+            this.notifyListeners(eventName, arg);
+          });
         }
-        return;
-      }
-      listeners.forEach((listener) => listener(data));
+      };
+      encode = (str) => encodeURIComponent(str).replace(/%(2[346B]|5E|60|7C)/g, decodeURIComponent).replace(/[()]/g, escape);
+      decode = (str) => str.replace(/(%[\dA-F]{2})+/gi, decodeURIComponent);
+      CapacitorCookiesPluginWeb = class extends WebPlugin {
+        async getCookies() {
+          const cookies = document.cookie;
+          const cookieMap = {};
+          cookies.split(";").forEach((cookie) => {
+            if (cookie.length <= 0)
+              return;
+            let [key, value] = cookie.replace(/=/, "CAP_COOKIE").split("CAP_COOKIE");
+            key = decode(key).trim();
+            value = decode(value).trim();
+            cookieMap[key] = value;
+          });
+          return cookieMap;
+        }
+        async setCookie(options) {
+          try {
+            const encodedKey = encode(options.key);
+            const encodedValue = encode(options.value);
+            const expires = options.expires ? `; expires=${options.expires.replace("expires=", "")}` : "";
+            const path = (options.path || "/").replace("path=", "");
+            const domain = options.url != null && options.url.length > 0 ? `domain=${options.url}` : "";
+            document.cookie = `${encodedKey}=${encodedValue || ""}${expires}; path=${path}; ${domain};`;
+          } catch (error) {
+            return Promise.reject(error);
+          }
+        }
+        async deleteCookie(options) {
+          try {
+            document.cookie = `${options.key}=; Max-Age=0`;
+          } catch (error) {
+            return Promise.reject(error);
+          }
+        }
+        async clearCookies() {
+          try {
+            const cookies = document.cookie.split(";") || [];
+            for (const cookie of cookies) {
+              document.cookie = cookie.replace(/^ +/, "").replace(/=.*/, `=;expires=${(/* @__PURE__ */ new Date()).toUTCString()};path=/`);
+            }
+          } catch (error) {
+            return Promise.reject(error);
+          }
+        }
+        async clearAllCookies() {
+          try {
+            await this.clearCookies();
+          } catch (error) {
+            return Promise.reject(error);
+          }
+        }
+      };
+      CapacitorCookies = registerPlugin("CapacitorCookies", {
+        web: () => new CapacitorCookiesPluginWeb()
+      });
+      readBlobAsBase64 = async (blob) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const base64String = reader.result;
+          resolve(base64String.indexOf(",") >= 0 ? base64String.split(",")[1] : base64String);
+        };
+        reader.onerror = (error) => reject(error);
+        reader.readAsDataURL(blob);
+      });
+      normalizeHttpHeaders = (headers = {}) => {
+        const originalKeys = Object.keys(headers);
+        const loweredKeys = Object.keys(headers).map((k) => k.toLocaleLowerCase());
+        const normalized = loweredKeys.reduce((acc, key, index) => {
+          acc[key] = headers[originalKeys[index]];
+          return acc;
+        }, {});
+        return normalized;
+      };
+      buildUrlParams = (params, shouldEncode = true) => {
+        if (!params)
+          return null;
+        const output = Object.entries(params).reduce((accumulator, entry) => {
+          const [key, value] = entry;
+          let encodedValue;
+          let item;
+          if (Array.isArray(value)) {
+            item = "";
+            value.forEach((str) => {
+              encodedValue = shouldEncode ? encodeURIComponent(str) : str;
+              item += `${key}=${encodedValue}&`;
+            });
+            item.slice(0, -1);
+          } else {
+            encodedValue = shouldEncode ? encodeURIComponent(value) : value;
+            item = `${key}=${encodedValue}`;
+          }
+          return `${accumulator}&${item}`;
+        }, "");
+        return output.substr(1);
+      };
+      buildRequestInit = (options, extra = {}) => {
+        const output = Object.assign({ method: options.method || "GET", headers: options.headers }, extra);
+        const headers = normalizeHttpHeaders(options.headers);
+        const type = headers["content-type"] || "";
+        if (typeof options.data === "string") {
+          output.body = options.data;
+        } else if (type.includes("application/x-www-form-urlencoded")) {
+          const params = new URLSearchParams();
+          for (const [key, value] of Object.entries(options.data || {})) {
+            params.set(key, value);
+          }
+          output.body = params.toString();
+        } else if (type.includes("multipart/form-data") || options.data instanceof FormData) {
+          const form = new FormData();
+          if (options.data instanceof FormData) {
+            options.data.forEach((value, key) => {
+              form.append(key, value);
+            });
+          } else {
+            for (const key of Object.keys(options.data)) {
+              form.append(key, options.data[key]);
+            }
+          }
+          output.body = form;
+          const headers2 = new Headers(output.headers);
+          headers2.delete("content-type");
+          output.headers = headers2;
+        } else if (type.includes("application/json") || typeof options.data === "object") {
+          output.body = JSON.stringify(options.data);
+        }
+        return output;
+      };
+      CapacitorHttpPluginWeb = class extends WebPlugin {
+        /**
+         * Perform an Http request given a set of options
+         * @param options Options to build the HTTP request
+         */
+        async request(options) {
+          const requestInit = buildRequestInit(options, options.webFetchExtra);
+          const urlParams = buildUrlParams(options.params, options.shouldEncodeUrlParams);
+          const url = urlParams ? `${options.url}?${urlParams}` : options.url;
+          const response = await fetch(url, requestInit);
+          const contentType = response.headers.get("content-type") || "";
+          let { responseType = "text" } = response.ok ? options : {};
+          if (contentType.includes("application/json")) {
+            responseType = "json";
+          }
+          let data;
+          let blob;
+          switch (responseType) {
+            case "arraybuffer":
+            case "blob":
+              blob = await response.blob();
+              data = await readBlobAsBase64(blob);
+              break;
+            case "json":
+              data = await response.json();
+              break;
+            case "document":
+            case "text":
+            default:
+              data = await response.text();
+          }
+          const headers = {};
+          response.headers.forEach((value, key) => {
+            headers[key] = value;
+          });
+          return {
+            data,
+            headers,
+            status: response.status,
+            url: response.url
+          };
+        }
+        /**
+         * Perform an Http GET request given a set of options
+         * @param options Options to build the HTTP request
+         */
+        async get(options) {
+          return this.request(Object.assign(Object.assign({}, options), { method: "GET" }));
+        }
+        /**
+         * Perform an Http POST request given a set of options
+         * @param options Options to build the HTTP request
+         */
+        async post(options) {
+          return this.request(Object.assign(Object.assign({}, options), { method: "POST" }));
+        }
+        /**
+         * Perform an Http PUT request given a set of options
+         * @param options Options to build the HTTP request
+         */
+        async put(options) {
+          return this.request(Object.assign(Object.assign({}, options), { method: "PUT" }));
+        }
+        /**
+         * Perform an Http PATCH request given a set of options
+         * @param options Options to build the HTTP request
+         */
+        async patch(options) {
+          return this.request(Object.assign(Object.assign({}, options), { method: "PATCH" }));
+        }
+        /**
+         * Perform an Http DELETE request given a set of options
+         * @param options Options to build the HTTP request
+         */
+        async delete(options) {
+          return this.request(Object.assign(Object.assign({}, options), { method: "DELETE" }));
+        }
+      };
+      CapacitorHttp = registerPlugin("CapacitorHttp", {
+        web: () => new CapacitorHttpPluginWeb()
+      });
+      (function(SystemBarsStyle2) {
+        SystemBarsStyle2["Dark"] = "DARK";
+        SystemBarsStyle2["Light"] = "LIGHT";
+        SystemBarsStyle2["Default"] = "DEFAULT";
+      })(SystemBarsStyle || (SystemBarsStyle = {}));
+      (function(SystemBarType2) {
+        SystemBarType2["StatusBar"] = "StatusBar";
+        SystemBarType2["NavigationBar"] = "NavigationBar";
+      })(SystemBarType || (SystemBarType = {}));
+      SystemBarsPluginWeb = class extends WebPlugin {
+        async setStyle() {
+          this.unavailable("not available for web");
+        }
+        async setAnimation() {
+          this.unavailable("not available for web");
+        }
+        async show() {
+          this.unavailable("not available for web");
+        }
+        async hide() {
+          this.unavailable("not available for web");
+        }
+      };
+      SystemBars = registerPlugin("SystemBars", {
+        web: () => new SystemBarsPluginWeb()
+      });
     }
-    hasListeners(eventName) {
-      var _a;
-      return !!((_a = this.listeners[eventName]) === null || _a === void 0 ? void 0 : _a.length);
-    }
-    registerWindowListener(windowEventName, pluginEventName) {
-      this.windowListeners[pluginEventName] = {
-        registered: false,
-        windowEventName,
-        pluginEventName,
-        handler: (event) => {
-          this.notifyListeners(pluginEventName, event);
+  });
+
+  // node_modules/@capacitor/app/dist/esm/web.js
+  var web_exports = {};
+  __export(web_exports, {
+    AppWeb: () => AppWeb
+  });
+  var AppWeb;
+  var init_web = __esm({
+    "node_modules/@capacitor/app/dist/esm/web.js"() {
+      init_dist();
+      AppWeb = class extends WebPlugin {
+        constructor() {
+          super();
+          this.handleVisibilityChange = () => {
+            const data = {
+              isActive: document.hidden !== true
+            };
+            this.notifyListeners("appStateChange", data);
+            if (document.hidden) {
+              this.notifyListeners("pause", null);
+            } else {
+              this.notifyListeners("resume", null);
+            }
+          };
+          document.addEventListener("visibilitychange", this.handleVisibilityChange, false);
+        }
+        exitApp() {
+          throw this.unimplemented("Not implemented on web.");
+        }
+        async getInfo() {
+          throw this.unimplemented("Not implemented on web.");
+        }
+        async getLaunchUrl() {
+          return { url: "" };
+        }
+        async getState() {
+          return { isActive: document.hidden !== true };
+        }
+        async minimizeApp() {
+          throw this.unimplemented("Not implemented on web.");
+        }
+        async toggleBackButtonHandler() {
+          throw this.unimplemented("Not implemented on web.");
+        }
+        async toggleEdgeGestureHandler() {
+          throw this.unimplemented("Not implemented on web.");
+        }
+        async getAppLanguage() {
+          return {
+            value: navigator.language.split("-")[0].toLowerCase()
+          };
         }
       };
     }
-    unimplemented(msg = "not implemented") {
-      return new Capacitor.Exception(msg, ExceptionCode.Unimplemented);
-    }
-    unavailable(msg = "not available") {
-      return new Capacitor.Exception(msg, ExceptionCode.Unavailable);
-    }
-    async removeListener(eventName, listenerFunc) {
-      const listeners = this.listeners[eventName];
-      if (!listeners) {
-        return;
-      }
-      const index = listeners.indexOf(listenerFunc);
-      if (index !== -1) {
-        this.listeners[eventName].splice(index, 1);
-      }
-      if (!this.listeners[eventName].length) {
-        this.removeWindowListener(this.windowListeners[eventName]);
-      }
-    }
-    addWindowListener(handle) {
-      window.addEventListener(handle.windowEventName, handle.handler);
-      handle.registered = true;
-    }
-    removeWindowListener(handle) {
-      if (!handle) {
-        return;
-      }
-      window.removeEventListener(handle.windowEventName, handle.handler);
-      handle.registered = false;
-    }
-    sendRetainedArgumentsForEvent(eventName) {
-      const args = this.retainedEventArguments[eventName];
-      if (!args) {
-        return;
-      }
-      delete this.retainedEventArguments[eventName];
-      args.forEach((arg) => {
-        this.notifyListeners(eventName, arg);
-      });
-    }
-  };
-  var encode = (str) => encodeURIComponent(str).replace(/%(2[346B]|5E|60|7C)/g, decodeURIComponent).replace(/[()]/g, escape);
-  var decode = (str) => str.replace(/(%[\dA-F]{2})+/gi, decodeURIComponent);
-  var CapacitorCookiesPluginWeb = class extends WebPlugin {
-    async getCookies() {
-      const cookies = document.cookie;
-      const cookieMap = {};
-      cookies.split(";").forEach((cookie) => {
-        if (cookie.length <= 0)
-          return;
-        let [key, value] = cookie.replace(/=/, "CAP_COOKIE").split("CAP_COOKIE");
-        key = decode(key).trim();
-        value = decode(value).trim();
-        cookieMap[key] = value;
-      });
-      return cookieMap;
-    }
-    async setCookie(options) {
-      try {
-        const encodedKey = encode(options.key);
-        const encodedValue = encode(options.value);
-        const expires = options.expires ? `; expires=${options.expires.replace("expires=", "")}` : "";
-        const path = (options.path || "/").replace("path=", "");
-        const domain = options.url != null && options.url.length > 0 ? `domain=${options.url}` : "";
-        document.cookie = `${encodedKey}=${encodedValue || ""}${expires}; path=${path}; ${domain};`;
-      } catch (error) {
-        return Promise.reject(error);
-      }
-    }
-    async deleteCookie(options) {
-      try {
-        document.cookie = `${options.key}=; Max-Age=0`;
-      } catch (error) {
-        return Promise.reject(error);
-      }
-    }
-    async clearCookies() {
-      try {
-        const cookies = document.cookie.split(";") || [];
-        for (const cookie of cookies) {
-          document.cookie = cookie.replace(/^ +/, "").replace(/=.*/, `=;expires=${(/* @__PURE__ */ new Date()).toUTCString()};path=/`);
-        }
-      } catch (error) {
-        return Promise.reject(error);
-      }
-    }
-    async clearAllCookies() {
-      try {
-        await this.clearCookies();
-      } catch (error) {
-        return Promise.reject(error);
-      }
-    }
-  };
-  var CapacitorCookies = registerPlugin("CapacitorCookies", {
-    web: () => new CapacitorCookiesPluginWeb()
   });
-  var readBlobAsBase64 = async (blob) => new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64String = reader.result;
-      resolve(base64String.indexOf(",") >= 0 ? base64String.split(",")[1] : base64String);
-    };
-    reader.onerror = (error) => reject(error);
-    reader.readAsDataURL(blob);
-  });
-  var normalizeHttpHeaders = (headers = {}) => {
-    const originalKeys = Object.keys(headers);
-    const loweredKeys = Object.keys(headers).map((k) => k.toLocaleLowerCase());
-    const normalized = loweredKeys.reduce((acc, key, index) => {
-      acc[key] = headers[originalKeys[index]];
-      return acc;
-    }, {});
-    return normalized;
-  };
-  var buildUrlParams = (params, shouldEncode = true) => {
-    if (!params)
-      return null;
-    const output = Object.entries(params).reduce((accumulator, entry) => {
-      const [key, value] = entry;
-      let encodedValue;
-      let item;
-      if (Array.isArray(value)) {
-        item = "";
-        value.forEach((str) => {
-          encodedValue = shouldEncode ? encodeURIComponent(str) : str;
-          item += `${key}=${encodedValue}&`;
-        });
-        item.slice(0, -1);
-      } else {
-        encodedValue = shouldEncode ? encodeURIComponent(value) : value;
-        item = `${key}=${encodedValue}`;
-      }
-      return `${accumulator}&${item}`;
-    }, "");
-    return output.substr(1);
-  };
-  var buildRequestInit = (options, extra = {}) => {
-    const output = Object.assign({ method: options.method || "GET", headers: options.headers }, extra);
-    const headers = normalizeHttpHeaders(options.headers);
-    const type = headers["content-type"] || "";
-    if (typeof options.data === "string") {
-      output.body = options.data;
-    } else if (type.includes("application/x-www-form-urlencoded")) {
-      const params = new URLSearchParams();
-      for (const [key, value] of Object.entries(options.data || {})) {
-        params.set(key, value);
-      }
-      output.body = params.toString();
-    } else if (type.includes("multipart/form-data") || options.data instanceof FormData) {
-      const form = new FormData();
-      if (options.data instanceof FormData) {
-        options.data.forEach((value, key) => {
-          form.append(key, value);
-        });
-      } else {
-        for (const key of Object.keys(options.data)) {
-          form.append(key, options.data[key]);
-        }
-      }
-      output.body = form;
-      const headers2 = new Headers(output.headers);
-      headers2.delete("content-type");
-      output.headers = headers2;
-    } else if (type.includes("application/json") || typeof options.data === "object") {
-      output.body = JSON.stringify(options.data);
-    }
-    return output;
-  };
-  var CapacitorHttpPluginWeb = class extends WebPlugin {
-    /**
-     * Perform an Http request given a set of options
-     * @param options Options to build the HTTP request
-     */
-    async request(options) {
-      const requestInit = buildRequestInit(options, options.webFetchExtra);
-      const urlParams = buildUrlParams(options.params, options.shouldEncodeUrlParams);
-      const url = urlParams ? `${options.url}?${urlParams}` : options.url;
-      const response = await fetch(url, requestInit);
-      const contentType = response.headers.get("content-type") || "";
-      let { responseType = "text" } = response.ok ? options : {};
-      if (contentType.includes("application/json")) {
-        responseType = "json";
-      }
-      let data;
-      let blob;
-      switch (responseType) {
-        case "arraybuffer":
-        case "blob":
-          blob = await response.blob();
-          data = await readBlobAsBase64(blob);
-          break;
-        case "json":
-          data = await response.json();
-          break;
-        case "document":
-        case "text":
-        default:
-          data = await response.text();
-      }
-      const headers = {};
-      response.headers.forEach((value, key) => {
-        headers[key] = value;
-      });
-      return {
-        data,
-        headers,
-        status: response.status,
-        url: response.url
-      };
-    }
-    /**
-     * Perform an Http GET request given a set of options
-     * @param options Options to build the HTTP request
-     */
-    async get(options) {
-      return this.request(Object.assign(Object.assign({}, options), { method: "GET" }));
-    }
-    /**
-     * Perform an Http POST request given a set of options
-     * @param options Options to build the HTTP request
-     */
-    async post(options) {
-      return this.request(Object.assign(Object.assign({}, options), { method: "POST" }));
-    }
-    /**
-     * Perform an Http PUT request given a set of options
-     * @param options Options to build the HTTP request
-     */
-    async put(options) {
-      return this.request(Object.assign(Object.assign({}, options), { method: "PUT" }));
-    }
-    /**
-     * Perform an Http PATCH request given a set of options
-     * @param options Options to build the HTTP request
-     */
-    async patch(options) {
-      return this.request(Object.assign(Object.assign({}, options), { method: "PATCH" }));
-    }
-    /**
-     * Perform an Http DELETE request given a set of options
-     * @param options Options to build the HTTP request
-     */
-    async delete(options) {
-      return this.request(Object.assign(Object.assign({}, options), { method: "DELETE" }));
-    }
-  };
-  var CapacitorHttp = registerPlugin("CapacitorHttp", {
-    web: () => new CapacitorHttpPluginWeb()
-  });
-  var SystemBarsStyle;
-  (function(SystemBarsStyle2) {
-    SystemBarsStyle2["Dark"] = "DARK";
-    SystemBarsStyle2["Light"] = "LIGHT";
-    SystemBarsStyle2["Default"] = "DEFAULT";
-  })(SystemBarsStyle || (SystemBarsStyle = {}));
-  var SystemBarType;
-  (function(SystemBarType2) {
-    SystemBarType2["StatusBar"] = "StatusBar";
-    SystemBarType2["NavigationBar"] = "NavigationBar";
-  })(SystemBarType || (SystemBarType = {}));
-  var SystemBarsPluginWeb = class extends WebPlugin {
-    async setStyle() {
-      this.unavailable("not available for web");
-    }
-    async setAnimation() {
-      this.unavailable("not available for web");
-    }
-    async show() {
-      this.unavailable("not available for web");
-    }
-    async hide() {
-      this.unavailable("not available for web");
-    }
-  };
-  var SystemBars = registerPlugin("SystemBars", {
-    web: () => new SystemBarsPluginWeb()
+
+  // public/main.js
+  init_dist();
+
+  // node_modules/@capacitor/app/dist/esm/index.js
+  init_dist();
+  var App = registerPlugin("App", {
+    web: () => Promise.resolve().then(() => (init_web(), web_exports)).then((m) => new m.AppWeb())
   });
 
   // node_modules/@capacitor/push-notifications/dist/esm/index.js
+  init_dist();
   var PushNotifications = registerPlugin("PushNotifications", {});
 
   // public/main.js
   var muloqSocket = null;
   window.getMuloqSocket = () => muloqSocket;
-  var videoCallPeerConnection = null;
-  var videoCallLocalStream = null;
-  var videoCallConversationId = null;
-  var videoCallRemoteUserId = null;
-  var videoCallPendingIncoming = null;
-  var videoCallQueuedIceCandidates = [];
-  var videoCallRole = null;
-  var videoCallMicEnabled = true;
-  var videoCallCameraEnabled = true;
-  var videoCallIsEnding = false;
-  var videoCallConnectedNotified = false;
   var messageNotificationAudio = new Audio("./sounds/sms.mp3");
   messageNotificationAudio.preload = "auto";
   messageNotificationAudio.volume = 0.7;
@@ -620,7 +691,8 @@
           console.error("[FCM] Registration xatosi:", error);
         });
         await PushNotifications.addListener("pushNotificationReceived", (notification) => {
-          console.log("[FCM] Ilova ochiq paytda push keldi:", notification?.data?.type || "notification");
+          const data = notification?.data || {};
+          console.log("[FCM] Ilova ochiq paytda push keldi:", data.type || "notification");
         });
         await PushNotifications.addListener("pushNotificationActionPerformed", async (action) => {
           const data = action?.notification?.data || {};
@@ -761,17 +833,28 @@
         online: Boolean(data.online),
         lastSeen: data.lastSeen || null
       };
+      const isCurrentUser = String(state.currentUser?.id || "") === targetId;
+      if (isCurrentUser) {
+        state.currentUser.online = Boolean(data.online);
+        state.currentUser.lastSeen = data.lastSeen || null;
+      }
       const user = getUser(targetId);
-      if (!user) return;
-      if (state.users.includes(user)) renderPeople();
+      if (user) {
+        user.online = Boolean(data.online);
+        user.lastSeen = data.lastSeen || null;
+      }
+      if (user && state.users.includes(user)) renderPeople();
       renderChats();
       const selectedUser = getSelectedUser();
+      if (isCurrentUser || String(selectedUser?.id) === targetId) {
+        renderMessages();
+      }
       if (String(selectedUser?.id) === targetId) {
-        DOM.chatUserStatus.textContent = user.online ? "Online" : "Offline";
-        DOM.chatOnlineIndicator.hidden = !user.online;
+        DOM.chatUserStatus.textContent = data.online ? "Online" : "Offline";
+        DOM.chatOnlineIndicator.hidden = !data.online;
         renderProfile(user);
       }
-      console.log("[PRESENCE] Holat yangilandi:", user.name, user.online ? "ONLINE" : "OFFLINE");
+      console.log("[PRESENCE] Holat yangilandi:", user?.name || (isCurrentUser ? "Siz" : targetId), data.online ? "ONLINE" : "OFFLINE");
     });
     muloqSocket.on("presence:snapshot", (statuses) => {
       if (!Array.isArray(statuses)) return;
@@ -789,8 +872,21 @@
       });
       renderPeople();
       renderChats();
-      if (getSelectedUser()) renderProfile(getSelectedUser());
+      const selectedUser = getSelectedUser();
+      if (selectedUser) {
+        renderProfile(selectedUser);
+        renderMessages();
+      }
       console.log("[PRESENCE] Dastlabki statuslar olindi:", statuses.length);
+    });
+    muloqSocket.on("wallet:updated", (data) => {
+      const balance = Number(data?.balance);
+      if (!Number.isFinite(balance) || balance < 0) return;
+      state.walletBalance = balance;
+      updateAuthInterface();
+      if (diamondPaymentOrder?.status === "paid" && !DOM.diamondPaymentModal.hidden) {
+        DOM.diamondSuccessBalance.textContent = `${balance.toLocaleString("uz-UZ")} olmos`;
+      }
     });
     muloqSocket.on("message:new", (message) => {
       console.log("YANGI XABAR KELDI:", message);
@@ -846,437 +942,12 @@
         data.messageIds
       );
     });
-    muloqSocket.on("video-call:incoming", (data) => {
-      if (!data?.conversationId || !data?.callerId) return;
-      if (videoCallConversationId || videoCallPendingIncoming) {
-        muloqSocket.emit("video-call:decline", {
-          conversationId: data.conversationId
-        });
-        return;
-      }
-      videoCallPendingIncoming = {
-        conversationId: String(data.conversationId),
-        callerId: String(data.callerId)
-      };
-      const caller = state.users.find(
-        (user) => String(user.id) === String(data.callerId)
-      );
-      videoCallRingtoneStart();
-      videoCallShowModal();
-      DOM.videoCallTitle.textContent = "Kiruvchi video qo'ng'iroq";
-      DOM.videoCallAcceptButton.hidden = false;
-      DOM.videoCallDeclineButton.hidden = false;
-      DOM.videoCallEndButton.hidden = true;
-      videoCallSetStatus(
-        (caller?.name || "Suhbatdoshingiz") + " sizga qo'ng'iroq qilmoqda."
-      );
-      showNotification("Sizga video qo'ng'iroq kelmoqda.", "success");
-    });
-    muloqSocket.on("video-call:ringing", (data) => {
-      if (String(data?.conversationId) !== String(videoCallConversationId)) return;
-      videoCallSetStatus("Chaqiruv yuborildi. Javob kutilmoqda...");
-    });
-    muloqSocket.on("video-call:accepted", async (data) => {
-      if (String(data?.conversationId) !== String(videoCallConversationId) || videoCallRole !== "caller") return;
-      videoCallSetStatus("Qo'ng'iroq qabul qilindi. Ulanmoqda...");
-      await videoCallCreateOffer();
-    });
-    muloqSocket.on("video-call:signal", (data) => {
-      videoCallHandleSignal(data);
-    });
-    muloqSocket.on("video-call:declined", async (data) => {
-      const eventId = String(data?.conversationId);
-      const activeId = String(videoCallConversationId);
-      const pendingId = String(videoCallPendingIncoming?.conversationId);
-      if (eventId !== activeId && eventId !== pendingId) return;
-      await videoCallEnd(false);
-      showNotification("Suhbatdoshingiz qo'ng'iroqni rad etdi.", "error");
-    });
-    muloqSocket.on("video-call:no-answer", async (data) => {
-      const eventId = String(data?.conversationId);
-      const activeId = String(videoCallConversationId);
-      const pendingId = String(videoCallPendingIncoming?.conversationId);
-      if (eventId !== activeId && eventId !== pendingId) return;
-      await videoCallEnd(false);
-      showNotification("Qo'ng'iroqqa javob berilmadi.", "error");
-    });
-    muloqSocket.on("video-call:missed", async (data) => {
-      if (String(data?.conversationId) === String(videoCallPendingIncoming?.conversationId)) {
-        await videoCallEnd(false);
-      }
-      showNotification("Sizga o'tkazib yuborilgan video qo'ng'iroq bor.", "success");
-    });
-    muloqSocket.on("video-call:ended", async (data) => {
-      const eventId = String(data?.conversationId);
-      const activeId = String(videoCallConversationId);
-      const pendingId = String(videoCallPendingIncoming?.conversationId);
-      if (eventId !== activeId && eventId !== pendingId) return;
-      await videoCallEnd(false);
-      showNotification("Video qo'ng'iroq tugatildi.", "success");
-    });
-    muloqSocket.on("video-call:error", async (data) => {
-      const message = data?.message || "Video qo'ng'iroqda xatolik yuz berdi.";
-      if (videoCallConversationId) {
-        await videoCallEnd(false);
-      }
-      showNotification(message, "error");
-    });
     muloqSocket.on("connect_error", (error) => {
       console.error("SOCKET CONNECT XATOSI:", error.message, error);
     });
     muloqSocket.on("disconnect", (reason) => {
       console.log("Socket uzildi:", reason);
     });
-  }
-  var videoCallRingtoneContext = null;
-  var videoCallRingtoneInterval = null;
-  var videoCallRingtoneTimeouts = [];
-  async function videoCallRingtoneUnlock() {
-    try {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-      if (!videoCallRingtoneContext) {
-        videoCallRingtoneContext = new AudioContextClass();
-      }
-      if (videoCallRingtoneContext.state === "suspended") {
-        await videoCallRingtoneContext.resume();
-      }
-      if (videoCallPendingIncoming && videoCallRingtoneInterval === null && videoCallRingtoneContext.state === "running") {
-        videoCallRingtoneStart();
-      }
-    } catch (error) {
-      console.warn("Audio tizimini faollashtirib bo'lmadi:", error);
-    }
-  }
-  document.addEventListener(
-    "pointerdown",
-    videoCallRingtoneUnlock,
-    { passive: true }
-  );
-  document.addEventListener(
-    "keydown",
-    videoCallRingtoneUnlock
-  );
-  async function videoCallRingtoneStart() {
-    if (videoCallRingtoneInterval !== null) return;
-    try {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-      if (!videoCallRingtoneContext) {
-        videoCallRingtoneContext = new AudioContextClass();
-      }
-      const context = videoCallRingtoneContext;
-      if (context.state === "suspended") {
-        await context.resume();
-      }
-      if (videoCallRingtoneInterval !== null) return;
-      const playBeep = () => {
-        if (context.state !== "running") return;
-        const oscillator = context.createOscillator();
-        const gain = context.createGain();
-        const now = context.currentTime;
-        oscillator.type = "sine";
-        oscillator.frequency.setValueAtTime(440, now);
-        gain.gain.setValueAtTime(1e-4, now);
-        gain.gain.exponentialRampToValueAtTime(0.16, now + 0.03);
-        gain.gain.setValueAtTime(0.16, now + 0.22);
-        gain.gain.exponentialRampToValueAtTime(1e-4, now + 0.32);
-        oscillator.connect(gain);
-        gain.connect(context.destination);
-        oscillator.start(now);
-        oscillator.stop(now + 0.34);
-      };
-      const ringOnce = () => {
-        playBeep();
-        videoCallRingtoneTimeouts.push(
-          setTimeout(playBeep, 420)
-        );
-      };
-      ringOnce();
-      videoCallRingtoneInterval = setInterval(ringOnce, 1800);
-    } catch (error) {
-      console.warn("Qo'ng'iroq ovozini ishga tushirib bo'lmadi:", error);
-    }
-  }
-  function videoCallRingtoneStop() {
-    if (videoCallRingtoneInterval !== null) {
-      clearInterval(videoCallRingtoneInterval);
-      videoCallRingtoneInterval = null;
-    }
-    videoCallRingtoneTimeouts.forEach(clearTimeout);
-    videoCallRingtoneTimeouts = [];
-  }
-  function videoCallShowModal() {
-    DOM.videoCallModal.hidden = false;
-    DOM.videoCallStage?.classList.remove("self-view-large");
-    DOM.videoCallAcceptButton.hidden = true;
-    DOM.videoCallDeclineButton.hidden = true;
-    DOM.videoCallEndButton.hidden = false;
-    DOM.videoCallMicButton.disabled = false;
-    DOM.videoCallCameraButton.disabled = false;
-    DOM.videoCallMicButton.innerHTML = '<i class="fa-solid fa-microphone"></i> Mikrofon';
-    DOM.videoCallCameraButton.innerHTML = '<i class="fa-solid fa-video"></i> Kamera';
-  }
-  function videoCallSetStatus(message) {
-    DOM.videoCallStatus.textContent = message;
-  }
-  async function videoCallGetMedia() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("Bu qurilmada kamera yoki mikrofon ishlamayapti.");
-    }
-    return navigator.mediaDevices.getUserMedia({
-      audio: true,
-      video: {
-        facingMode: "user",
-        width: { ideal: 640 },
-        height: { ideal: 480 },
-        frameRate: { ideal: 24, max: 30 }
-      }
-    });
-  }
-  function videoCallCreatePeerConnection() {
-    if (videoCallPeerConnection) {
-      videoCallPeerConnection.close();
-    }
-    videoCallPeerConnection = new RTCPeerConnection({
-      iceServers: [
-        { urls: "stun:stun.l.google.com:19302" },
-        { urls: "stun:stun1.l.google.com:19302" }
-      ]
-    });
-    videoCallLocalStream.getTracks().forEach((track) => {
-      videoCallPeerConnection.addTrack(track, videoCallLocalStream);
-    });
-    videoCallPeerConnection.ontrack = (event) => {
-      if (event.streams && event.streams[0]) {
-        DOM.videoCallRemoteVideo.srcObject = event.streams[0];
-        DOM.videoCallPlaceholder.hidden = true;
-        DOM.videoCallRemoteVideo.play().catch(() => {
-        });
-        videoCallSetStatus("Suhbatdoshingiz bilan bog'landingiz.");
-      }
-    };
-    videoCallPeerConnection.onicecandidate = (event) => {
-      if (!event.candidate || !muloqSocket?.connected) return;
-      muloqSocket.emit("video-call:signal", {
-        conversationId: videoCallConversationId,
-        signalType: "ice-candidate",
-        signal: event.candidate
-      });
-    };
-    videoCallPeerConnection.onconnectionstatechange = () => {
-      const connectionState = videoCallPeerConnection?.connectionState;
-      if (connectionState === "connected") {
-        if (!videoCallConnectedNotified && muloqSocket?.connected) {
-          videoCallConnectedNotified = true;
-          muloqSocket.emit("video-call:connected", {
-            conversationId: videoCallConversationId
-          });
-        }
-        videoCallSetStatus("Video qo'ng'iroq davom etmoqda.");
-      } else if (connectionState === "connecting") {
-        videoCallSetStatus("Ulanmoqda...");
-      } else if (connectionState === "failed") {
-        showNotification("Video ulanish amalga oshmadi.", "error");
-        videoCallEnd(true);
-      } else if (connectionState === "disconnected") {
-        videoCallSetStatus("Aloqa uzildi. Qayta ulanish kutilmoqda...");
-      }
-    };
-    DOM.videoCallLocalVideo.srcObject = videoCallLocalStream;
-    DOM.videoCallLocalVideo.play().catch((error) => {
-      console.warn("Mahalliy video avtomatik ijro etilmadi:", error);
-    });
-    DOM.videoCallPlaceholder.hidden = false;
-  }
-  async function videoCallFlushIceCandidates() {
-    if (!videoCallPeerConnection?.remoteDescription) return;
-    const candidates = videoCallQueuedIceCandidates.splice(0);
-    for (const candidate of candidates) {
-      try {
-        await videoCallPeerConnection.addIceCandidate(
-          new RTCIceCandidate(candidate)
-        );
-      } catch (error) {
-        console.warn("ICE candidate qo'shilmadi:", error);
-      }
-    }
-  }
-  async function videoCallHandleSignal(data) {
-    if (!data || String(data.conversationId) !== String(videoCallConversationId) || !videoCallPeerConnection) {
-      return;
-    }
-    try {
-      if (data.signalType === "offer" && videoCallRole === "callee") {
-        await videoCallPeerConnection.setRemoteDescription(
-          new RTCSessionDescription(data.signal)
-        );
-        await videoCallFlushIceCandidates();
-        const answer = await videoCallPeerConnection.createAnswer();
-        await videoCallPeerConnection.setLocalDescription(answer);
-        muloqSocket.emit("video-call:signal", {
-          conversationId: videoCallConversationId,
-          signalType: "answer",
-          signal: videoCallPeerConnection.localDescription
-        });
-      } else if (data.signalType === "answer" && videoCallRole === "caller") {
-        await videoCallPeerConnection.setRemoteDescription(
-          new RTCSessionDescription(data.signal)
-        );
-        await videoCallFlushIceCandidates();
-      } else if (data.signalType === "ice-candidate") {
-        if (!videoCallPeerConnection.remoteDescription) {
-          videoCallQueuedIceCandidates.push(data.signal);
-        } else {
-          await videoCallPeerConnection.addIceCandidate(
-            new RTCIceCandidate(data.signal)
-          );
-        }
-      }
-    } catch (error) {
-      console.error("WebRTC signal xatosi:", error);
-      showNotification("Video ulanishida xatolik yuz berdi.", "error");
-    }
-  }
-  async function videoCallCreateOffer() {
-    if (!videoCallPeerConnection) return;
-    try {
-      const offer = await videoCallPeerConnection.createOffer();
-      await videoCallPeerConnection.setLocalDescription(offer);
-      muloqSocket.emit("video-call:signal", {
-        conversationId: videoCallConversationId,
-        signalType: "offer",
-        signal: videoCallPeerConnection.localDescription
-      });
-      videoCallSetStatus("Suhbatdoshingizga ulanmoqda...");
-    } catch (error) {
-      console.error("WebRTC offer xatosi:", error);
-      showNotification("Qo'ng'iroqni ulashda xatolik.", "error");
-      videoCallEnd(true);
-    }
-  }
-  async function videoCallStart() {
-    videoCallConnectedNotified = false;
-    if (videoCallConversationId) {
-      showNotification("Video qo'ng'iroq allaqachon faol.", "error");
-      return;
-    }
-    const selectedUser = getSelectedUser();
-    if (!selectedUser?.id) {
-      showNotification("Avval suhbatdoshni tanlang.", "error");
-      return;
-    }
-    if (!muloqSocket?.connected) {
-      showNotification("Serverga ulanish kutilmoqda. Qayta urinib ko'ring.", "error");
-      return;
-    }
-    let conversation;
-    try {
-      conversation = await ensureServerConversation(selectedUser.id);
-      if (!conversation?.serverId) {
-        throw new Error("Suhbat topilmadi.");
-      }
-      videoCallConversationId = String(conversation.serverId);
-      videoCallRemoteUserId = String(selectedUser.id);
-      videoCallRole = "caller";
-      videoCallQueuedIceCandidates = [];
-      videoCallIsEnding = false;
-      videoCallShowModal();
-      DOM.videoCallTitle.textContent = "Video qo'ng'iroq";
-      videoCallSetStatus("Kamera va mikrofon ishga tushirilmoqda...");
-      videoCallLocalStream = await videoCallGetMedia();
-      videoCallCreatePeerConnection();
-      videoCallSetStatus("Suhbatdoshingiz chaqirilmoqda...");
-      muloqSocket.emit("video-call:invite", {
-        conversationId: videoCallConversationId
-      });
-    } catch (error) {
-      console.error("Video qo'ng'iroqni boshlash xatosi:", error);
-      await videoCallEnd(false);
-      showNotification(
-        error.message || "Video qo'ng'iroqni boshlash imkonsiz.",
-        "error"
-      );
-    }
-  }
-  async function videoCallAcceptIncoming() {
-    const incoming = videoCallPendingIncoming;
-    if (!incoming || !muloqSocket?.connected) return;
-    videoCallRingtoneStop();
-    try {
-      videoCallConversationId = String(incoming.conversationId);
-      videoCallRemoteUserId = String(incoming.callerId);
-      videoCallRole = "callee";
-      videoCallQueuedIceCandidates = [];
-      videoCallIsEnding = false;
-      videoCallConnectedNotified = false;
-      videoCallSetStatus("Kamera va mikrofon ishga tushirilmoqda...");
-      videoCallLocalStream = await videoCallGetMedia();
-      videoCallCreatePeerConnection();
-      muloqSocket.emit("video-call:accept", {
-        conversationId: videoCallConversationId
-      });
-      DOM.videoCallAcceptButton.hidden = true;
-      DOM.videoCallDeclineButton.hidden = true;
-      DOM.videoCallEndButton.hidden = false;
-      videoCallSetStatus("Qo'ng'iroqqa ulanmoqda...");
-    } catch (error) {
-      console.error("Qo'ng'iroqni qabul qilish xatosi:", error);
-      muloqSocket.emit("video-call:decline", {
-        conversationId: incoming.conversationId
-      });
-      await videoCallEnd(false);
-      showNotification(
-        error.message || "Kamera yoki mikrofonni ishga tushirib bo'lmadi.",
-        "error"
-      );
-    }
-  }
-  function videoCallDeclineIncoming() {
-    videoCallRingtoneStop();
-    const incoming = videoCallPendingIncoming;
-    if (incoming && muloqSocket?.connected) {
-      muloqSocket.emit("video-call:decline", {
-        conversationId: incoming.conversationId
-      });
-    }
-    videoCallPendingIncoming = null;
-    videoCallEnd(false);
-  }
-  async function videoCallEnd(notifyPeer = true) {
-    videoCallRingtoneStop();
-    if (videoCallIsEnding) return;
-    videoCallIsEnding = true;
-    const conversationId = videoCallConversationId;
-    if (notifyPeer && conversationId && muloqSocket?.connected) {
-      muloqSocket.emit("video-call:end", { conversationId });
-    }
-    if (videoCallPeerConnection) {
-      videoCallPeerConnection.ontrack = null;
-      videoCallPeerConnection.onicecandidate = null;
-      videoCallPeerConnection.onconnectionstatechange = null;
-      videoCallPeerConnection.close();
-      videoCallPeerConnection = null;
-    }
-    if (videoCallLocalStream) {
-      videoCallLocalStream.getTracks().forEach((track) => track.stop());
-      videoCallLocalStream = null;
-    }
-    DOM.videoCallLocalVideo.srcObject = null;
-    DOM.videoCallRemoteVideo.srcObject = null;
-    DOM.videoCallPlaceholder.hidden = false;
-    DOM.videoCallModal.hidden = true;
-    DOM.videoCallAcceptButton.hidden = true;
-    DOM.videoCallDeclineButton.hidden = true;
-    videoCallConversationId = null;
-    videoCallRemoteUserId = null;
-    videoCallPendingIncoming = null;
-    videoCallQueuedIceCandidates = [];
-    videoCallRole = null;
-    videoCallConnectedNotified = false;
-    videoCallMicEnabled = true;
-    videoCallCameraEnabled = true;
-    videoCallIsEnding = false;
   }
   var APP_CONFIG = {
     apiBaseUrl: window.location.protocol === "capacitor:" || window.location.protocol === "https:" && window.location.hostname === "localhost" ? "https://chatme-bice.vercel.app" : window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost" ? "http://127.0.0.1:5000" : window.location.origin,
@@ -1883,7 +1554,10 @@
   };
   var lastForegroundSyncAt = 0;
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible" || !state.isAuthenticated) return;
+    if (document.visibilityState !== "visible") {
+      return;
+    }
+    if (!state.isAuthenticated) return;
     const now = Date.now();
     if (now - lastForegroundSyncAt < 2500) return;
     lastForegroundSyncAt = now;
@@ -1953,7 +1627,8 @@
     const receiver = message.receiver;
     const senderId = (sender && typeof sender === "object" ? sender.id || sender._id : sender) || message.senderId || "";
     const receiverId = (receiver && typeof receiver === "object" ? receiver.id || receiver._id : receiver) || message.receiverId || "";
-    const rawImageUrl = message.imageUrl || (message.id || message._id ? `/api/messages/${message.id || message._id}/image` : null);
+    const messageType = message.type || "text";
+    const rawImageUrl = message.imageUrl || ((message.id || message._id) && messageType === "image" ? `/api/messages/${message.id || message._id}/image` : null);
     const imageUrl = rawImageUrl ? rawImageUrl.startsWith("http") ? rawImageUrl : `${APP_CONFIG.apiBaseUrl.replace(/\/$/, "")}${rawImageUrl.startsWith("/") ? "" : "/"}${rawImageUrl}` : null;
     return {
       id: String(message.id || message._id || createId("message")),
@@ -1962,8 +1637,8 @@
       ),
       senderId: String(senderId),
       receiverId: String(receiverId),
-      type: message.type || "text",
-      content: message.type === "image" ? imageUrl : message.text || message.content || "",
+      type: messageType,
+      content: messageType === "image" ? imageUrl : messageType === "audio" ? "Ovozli xabar (endi qo\u2018llab-quvvatlanmaydi)" : message.text || message.content || "",
       imageUrl,
       callData: message.callData || null,
       createdAt: message.createdAt || (/* @__PURE__ */ new Date()).toISOString(),
@@ -2050,7 +1725,6 @@
       "switchAuthMode",
       "authActions",
       "authUser",
-      "authUserName",
       "openLoginButton",
       "openRegisterButton",
       "logoutButton",
@@ -2061,6 +1735,35 @@
       "myName",
       "diamondBalance",
       "diamondBalanceValue",
+      "diamondTopUpButton",
+      "diamondPaymentModal",
+      "diamondPaymentNotice",
+      "diamondPurchaseStep",
+      "diamondCheckoutStep",
+      "diamondSuccessStep",
+      "diamondQuantity",
+      "diamondQuantityMinus",
+      "diamondQuantityPlus",
+      "diamondPricePerUnit",
+      "diamondQuantitySummary",
+      "diamondTotalAmount",
+      "createDiamondOrderButton",
+      "diamondOrderStatus",
+      "diamondOrderId",
+      "diamondOrderQuantity",
+      "diamondOrderAmount",
+      "diamondOrderCountdown",
+      "diamondBankDetails",
+      "diamondCardNumber",
+      "diamondCardHolder",
+      "copyDiamondCardButton",
+      "diamondReceiptFile",
+      "diamondReceiptLabel",
+      "diamondReceiptPreview",
+      "submitDiamondReceiptButton",
+      "cancelDiamondOrderButton",
+      "diamondSuccessQuantity",
+      "diamondSuccessBalance",
       "globalSearch",
       "clearSearch",
       // Sidebar tabs
@@ -2085,6 +1788,16 @@
       "settingsButton",
       "deviceManagementModal",
       "closeDeviceManagementModal",
+      "openDeleteAccountButton",
+      "deleteAccountModal",
+      "closeDeleteAccountModal",
+      "cancelDeleteAccountButton",
+      "deleteAccountForm",
+      "deleteAccountPassword",
+      "confirmAccountDeletion",
+      "confirmDeleteAccountButton",
+      "deleteAccountStatus",
+      "settingsSupportLink",
       "refreshDevicesButton",
       "revokeOtherDevicesButton",
       "deviceList",
@@ -2101,7 +1814,6 @@
       "filterDistrict",
       "filterMaritalStatus",
       "filterIntention",
-      "filterLanguage",
       "resetFilters",
       // =========================
       // CHAT
@@ -2130,24 +1842,6 @@
       "emojiButton",
       "chatMoreButton",
       "openProfilePanelButton",
-      "callButton",
-      // LIVE VIDEO CALL
-      "videoCallModal",
-      "videoCallTitle",
-      "videoCallStatus",
-      "videoCallCloseButton",
-      "videoCallRemoteVideo",
-      "videoCallLocalVideo",
-      "videoCallStage",
-      "videoCallLocalContainer",
-      "videoCallPlaceholder",
-      "videoCallAcceptButton",
-      "videoCallMicButton",
-      "videoCallCameraButton",
-      "videoCallEndButton",
-      "videoCallDeclineButton",
-      // Face-to-Chat
-      "faceVideoButton",
       // Message selection
       "messageSelectionBar",
       "selectedMessageCount",
@@ -2173,6 +1867,8 @@
       "editProfileIntention",
       "editProfileAvatar",
       "saveProfileButton",
+      "profileWizardNext",
+      "profileWizardBack",
       // =========================
       // USER PROFILE PANEL
       // =========================
@@ -2509,12 +2205,10 @@
     DOM.authActions.hidden = loggedIn;
     DOM.authUser.hidden = !loggedIn;
     if (loggedIn) {
-      DOM.authUserName.textContent = state.currentUser.name || state.currentUser.username || "Foydalanuvchi";
       DOM.myName.textContent = state.currentUser.name || "Mening profilim";
       DOM.myAvatar.src = state.currentUser.avatar || APP_CONFIG.defaultAvatar;
       DOM.myAvatar.alt = state.currentUser.name || "Mening profilim";
     } else {
-      DOM.authUserName.textContent = "";
       DOM.myName.textContent = "Mening profilim";
       DOM.myAvatar.src = APP_CONFIG.defaultAvatar;
       DOM.myAvatar.alt = "Mening profilim";
@@ -2522,6 +2216,7 @@
     if (DOM.diamondBalance) {
       DOM.diamondBalance.hidden = !loggedIn;
     }
+    if (DOM.diamondTopUpButton) DOM.diamondTopUpButton.hidden = !loggedIn;
     if (DOM.diamondBalanceValue) {
       DOM.diamondBalanceValue.textContent = Math.max(0, state.walletBalance).toLocaleString("uz-UZ");
     }
@@ -2949,6 +2644,439 @@
     DOM.authModalTitle.textContent = "Hisobga kirish";
     DOM.authModalDescription.textContent = "Sovchilar hisobingizga kirish uchun login va parolni kiriting.";
   }
+  var diamondPaymentConfig = null;
+  var diamondPaymentOrder = null;
+  var diamondPaymentServerOffset = 0;
+  var diamondPaymentCountdownTimer = null;
+  var diamondPaymentPollTimer = null;
+  var diamondPaymentPollCount = 0;
+  var diamondReceiptPreviewUrl = null;
+  var diamondReceiptSelectedFile = null;
+  var diamondPaymentLifecycleBound = false;
+  function formatUzs(amount) {
+    return `${Math.max(0, Math.round(Number(amount) || 0)).toLocaleString("uz-UZ")} so\u2018m`;
+  }
+  function paymentOrderStorageKey() {
+    return `diamond-payment-order:${String(state.currentUser?.id || "")}`;
+  }
+  function rememberDiamondPaymentOrder(order) {
+    diamondPaymentOrder = order || null;
+    if (!state.currentUser?.id || !order?.orderId) return;
+    try {
+      localStorage.setItem(paymentOrderStorageKey(), order.orderId);
+    } catch (_) {
+    }
+  }
+  function removeRememberedDiamondOrder() {
+    try {
+      localStorage.removeItem(paymentOrderStorageKey());
+    } catch (_) {
+    }
+  }
+  function setDiamondPaymentNotice(message, type = "info") {
+    if (!DOM.diamondPaymentNotice) return;
+    DOM.diamondPaymentNotice.textContent = message || "";
+    DOM.diamondPaymentNotice.hidden = !message;
+    DOM.diamondPaymentNotice.classList.toggle("is-error", type === "error");
+    DOM.diamondPaymentNotice.classList.toggle("is-success", type === "success");
+  }
+  function updateDiamondPriceSummary() {
+    const quantity = Number(DOM.diamondQuantity?.value);
+    const price = Number(diamondPaymentConfig?.pricePerDiamond) || 200;
+    const min = Number(diamondPaymentConfig?.minDiamonds) || 5;
+    const max = Number(diamondPaymentConfig?.maxDiamonds) || 1e5;
+    if (DOM.diamondQuantity) {
+      DOM.diamondQuantity.min = String(min);
+      DOM.diamondQuantity.max = String(max);
+    }
+    if (DOM.diamondPricePerUnit) DOM.diamondPricePerUnit.textContent = formatUzs(price);
+    if (!Number.isSafeInteger(quantity) || quantity < min || quantity > max) {
+      if (DOM.diamondQuantitySummary) DOM.diamondQuantitySummary.textContent = `${min} olmosdan boshlab`;
+      if (DOM.diamondTotalAmount) DOM.diamondTotalAmount.textContent = "\u2014";
+      if (DOM.createDiamondOrderButton) DOM.createDiamondOrderButton.disabled = true;
+      return;
+    }
+    if (DOM.diamondQuantitySummary) DOM.diamondQuantitySummary.textContent = `${quantity.toLocaleString("uz-UZ")} olmos`;
+    if (DOM.diamondTotalAmount) DOM.diamondTotalAmount.textContent = formatUzs(quantity * price);
+    if (DOM.createDiamondOrderButton) DOM.createDiamondOrderButton.disabled = false;
+  }
+  function clearDiamondReceiptPreview() {
+    diamondReceiptSelectedFile = null;
+    if (diamondReceiptPreviewUrl) URL.revokeObjectURL(diamondReceiptPreviewUrl);
+    diamondReceiptPreviewUrl = null;
+    if (DOM.diamondReceiptPreview) {
+      DOM.diamondReceiptPreview.removeAttribute("src");
+      DOM.diamondReceiptPreview.hidden = true;
+    }
+    if (DOM.diamondReceiptFile) DOM.diamondReceiptFile.value = "";
+    if (DOM.diamondReceiptLabel) DOM.diamondReceiptLabel.textContent = "To\u2018lov chekini tanlang (JPG yoki PNG, 4 MB gacha)";
+    if (DOM.submitDiamondReceiptButton) DOM.submitDiamondReceiptButton.disabled = true;
+  }
+  function stopDiamondPaymentTimers() {
+    if (diamondPaymentCountdownTimer) clearInterval(diamondPaymentCountdownTimer);
+    if (diamondPaymentPollTimer) clearTimeout(diamondPaymentPollTimer);
+    diamondPaymentCountdownTimer = null;
+    diamondPaymentPollTimer = null;
+    diamondPaymentPollCount = 0;
+  }
+  function updateDiamondCountdown() {
+    if (!diamondPaymentOrder?.expiresAt || !DOM.diamondOrderCountdown) return;
+    const expiresAt = new Date(diamondPaymentOrder.expiresAt).getTime();
+    const remainingSeconds = Math.max(0, Math.ceil((expiresAt - (Date.now() + diamondPaymentServerOffset)) / 1e3));
+    DOM.diamondOrderCountdown.textContent = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
+    if (remainingSeconds === 0 && diamondPaymentOrder.status === "awaiting_payment") {
+      DOM.diamondOrderStatus.textContent = "Buyurtma muddati tugadi. Chek yuborish endi mumkin emas.";
+      if (DOM.submitDiamondReceiptButton) DOM.submitDiamondReceiptButton.disabled = true;
+    }
+  }
+  function paymentStatusLabel(order) {
+    const messages = {
+      awaiting_payment: "To\u2018lov kutilmoqda. HamyonAPI to\u2018lovni avtomatik tasdiqlaydi.",
+      receipt_uploaded: "Chek saqlandi. OCR qo\u2018shimcha ma\u2019lumotni o\u2018qiydi. HamyonAPI tasdig\u2018i kutilmoqda.",
+      processing: "Chek OCR orqali o\u2018qilmoqda. To\u2018lov HamyonAPI orqali tekshiriladi.",
+      pending_verification: "HamyonAPI to\u2018lov tasdig\u2018i kutilmoqda.",
+      verified: "To\u2018lov tasdiqlandi. Olmos balansi yangilanmoqda.",
+      paid: "To\u2018lov HamyonAPI tomonidan tasdiqlandi!",
+      rejected: "Chek OCR tekshiruvida muammo aniqlandi. To\u2018lov holatini HamyonAPI belgilaydi.",
+      cancelled: "Buyurtma bekor qilindi.",
+      expired: "Buyurtma muddati tugadi. Yangi buyurtma yarating."
+    };
+    return messages[order?.status] || "Buyurtma holati tekshirilmoqda.";
+  }
+  function showDiamondPurchaseStep() {
+    stopDiamondPaymentTimers();
+    diamondPaymentOrder = null;
+    clearDiamondReceiptPreview();
+    DOM.diamondPurchaseStep.hidden = false;
+    DOM.diamondCheckoutStep.hidden = true;
+    DOM.diamondSuccessStep.hidden = true;
+    setDiamondPaymentNotice("");
+  }
+  function renderDiamondPaymentOrder(order, serverNow = /* @__PURE__ */ new Date(), { successBalance = null } = {}) {
+    if (!order) return;
+    rememberDiamondPaymentOrder(order);
+    diamondPaymentServerOffset = new Date(serverNow).getTime() - Date.now();
+    DOM.diamondPurchaseStep.hidden = true;
+    DOM.diamondCheckoutStep.hidden = true;
+    DOM.diamondSuccessStep.hidden = order.status !== "paid";
+    if (order.status === "paid") {
+      stopDiamondPaymentTimers();
+      clearDiamondReceiptPreview();
+      DOM.diamondSuccessQuantity.textContent = `${Number(order.diamonds).toLocaleString("uz-UZ")} olmos`;
+      DOM.diamondSuccessBalance.textContent = formatUzs(successBalance ?? state.walletBalance).replace("so\u2018m", "olmos");
+      return;
+    }
+    DOM.diamondCheckoutStep.hidden = false;
+    DOM.diamondOrderId.textContent = order.orderId;
+    DOM.diamondOrderQuantity.textContent = `${Number(order.diamonds).toLocaleString("uz-UZ")} olmos`;
+    DOM.diamondOrderAmount.textContent = formatUzs(order.requiredAmount);
+    DOM.diamondOrderStatus.textContent = paymentStatusLabel(order);
+    const activePaymentStatuses = [
+      "awaiting_payment",
+      "receipt_uploaded",
+      "processing",
+      "pending_verification",
+      "verified"
+    ];
+    DOM.diamondBankDetails.hidden = order.status !== "awaiting_payment";
+    const canUploadReceipt = order.status === "awaiting_payment" && !order.hasReceipt && Boolean(diamondPaymentConfig?.receiptUploadAvailable);
+    const receiptPicker = document.querySelector(".diamond-receipt-picker");
+    if (receiptPicker) receiptPicker.hidden = !canUploadReceipt;
+    DOM.submitDiamondReceiptButton.hidden = order.status !== "awaiting_payment";
+    DOM.submitDiamondReceiptButton.disabled = false;
+    DOM.submitDiamondReceiptButton.textContent = diamondReceiptSelectedFile && canUploadReceipt ? "Chekni yuborish" : "To\u2018ladim \u2014 holatni tekshirish";
+    DOM.cancelDiamondOrderButton.hidden = !["awaiting_payment", "receipt_uploaded", "processing", "pending_verification"].includes(order.status);
+    DOM.diamondOrderCountdown.parentElement.hidden = !activePaymentStatuses.includes(order.status);
+    DOM.diamondCardNumber.textContent = order.providerCard ? String(order.providerCard).replace(/\D/g, "").replace(/(.{4})/g, "$1 ").trim() : "";
+    DOM.diamondCardHolder.textContent = "HamyonAPI";
+    updateDiamondCountdown();
+    if (!diamondPaymentCountdownTimer && activePaymentStatuses.includes(order.status)) {
+      diamondPaymentCountdownTimer = setInterval(updateDiamondCountdown, 1e3);
+    }
+    if (activePaymentStatuses.includes(order.status)) {
+      startDiamondOrderPolling();
+    } else if (diamondPaymentPollTimer || diamondPaymentCountdownTimer) {
+      stopDiamondPaymentTimers();
+    }
+  }
+  async function fetchDiamondPaymentOrder(orderId) {
+    const result = await apiRequest(`/api/diamond-payments/orders/${encodeURIComponent(orderId)}`);
+    return result;
+  }
+  async function syncDiamondPaymentOrder({ openIfActive = false } = {}) {
+    if (!state.isAuthenticated || !state.currentUser || Capacitor.isNativePlatform()) return null;
+    try {
+      const activeResult = await apiRequest("/api/diamond-payments/active");
+      if (activeResult.order) {
+        if (openIfActive) DOM.diamondPaymentModal.hidden = false;
+        renderDiamondPaymentOrder(activeResult.order, activeResult.serverNow);
+        return activeResult.order;
+      }
+      let rememberedOrderId = "";
+      try {
+        rememberedOrderId = localStorage.getItem(paymentOrderStorageKey()) || "";
+      } catch (_) {
+      }
+      if (rememberedOrderId) {
+        try {
+          const previous = await fetchDiamondPaymentOrder(rememberedOrderId);
+          const order = previous.order;
+          if (order?.status === "paid") {
+            if (openIfActive) DOM.diamondPaymentModal.hidden = false;
+            renderDiamondPaymentOrder(order, previous.serverNow);
+            await loadWallet();
+            DOM.diamondSuccessBalance.textContent = `${Number(state.walletBalance).toLocaleString("uz-UZ")} olmos`;
+            return order;
+          }
+          if (["awaiting_payment", "receipt_uploaded", "processing", "pending_verification", "verified"].includes(order?.status)) {
+            if (openIfActive) DOM.diamondPaymentModal.hidden = false;
+            renderDiamondPaymentOrder(order, previous.serverNow);
+            return order;
+          }
+          if (["cancelled", "expired", "rejected"].includes(order?.status)) removeRememberedDiamondOrder();
+        } catch (error) {
+          if (error.status === 404) removeRememberedDiamondOrder();
+          else console.warn("Oldingi olmos buyurtmasi tiklanmadi:", error.message);
+        }
+      }
+      return null;
+    } catch (error) {
+      console.warn("Faol olmos buyurtmasi olinmadi:", error.message);
+      return null;
+    }
+  }
+  async function restoreDiamondPaymentOrder({ open = true } = {}) {
+    if (!state.isAuthenticated || Capacitor.isNativePlatform()) return;
+    await syncDiamondPaymentOrder({ openIfActive: open });
+  }
+  async function openDiamondPaymentModal() {
+    if (!state.isAuthenticated) {
+      openAuthModal("login");
+      return;
+    }
+    DOM.diamondPaymentModal.hidden = false;
+    setDiamondPaymentNotice("To\u2018lov sozlamalari va faol buyurtma tekshirilmoqda\u2026");
+    if (Capacitor.isNativePlatform()) {
+      DOM.diamondPurchaseStep.hidden = true;
+      DOM.diamondCheckoutStep.hidden = true;
+      DOM.diamondSuccessStep.hidden = true;
+      setDiamondPaymentNotice("Android ilovasida raqamli olmoslar Google Play Billing orqali sotilishi kerak. Play Billing mahsulotlari va server tekshiruvi sozlanmaguncha xarid vaqtincha mavjud emas.");
+      return;
+    }
+    try {
+      const [config, active] = await Promise.all([
+        apiRequest("/api/diamond-payments/config"),
+        apiRequest("/api/diamond-payments/active")
+      ]);
+      diamondPaymentConfig = config;
+      DOM.diamondQuantity.min = String(config.minDiamonds || 5);
+      DOM.diamondQuantity.max = String(config.maxDiamonds || 1e5);
+      DOM.diamondQuantity.value = String(Math.max(Number(DOM.diamondQuantity.value) || 5, Number(config.minDiamonds) || 5));
+      updateDiamondPriceSummary();
+      setDiamondPaymentNotice("");
+      if (active.order) {
+        renderDiamondPaymentOrder(active.order, active.serverNow);
+      } else {
+        const restored = await syncDiamondPaymentOrder();
+        if (!restored) {
+          showDiamondPurchaseStep();
+          if (!config.enabled) {
+            setDiamondPaymentNotice("HamyonAPI sozlanmagan. Serverda HAMYON_SHOP_ID va HAMYON_SHOP_KEY qiymatlarini tekshiring.", "error");
+            DOM.createDiamondOrderButton.disabled = true;
+          }
+        }
+      }
+    } catch (error) {
+      setDiamondPaymentNotice(error.message || "To\u2018lov ma\u2019lumotlarini olishda xatolik.", "error");
+    }
+  }
+  async function createDiamondOrder() {
+    const diamonds = Number(DOM.diamondQuantity.value);
+    if (!diamondPaymentConfig?.enabled) {
+      setDiamondPaymentNotice("To\u2018lov tizimi hozircha sozlanmagan.", "error");
+      return;
+    }
+    if (!Number.isSafeInteger(diamonds) || diamonds < diamondPaymentConfig.minDiamonds || diamonds > diamondPaymentConfig.maxDiamonds) {
+      setDiamondPaymentNotice(`Kamida ${diamondPaymentConfig.minDiamonds} olmos kiriting.`, "error");
+      return;
+    }
+    DOM.createDiamondOrderButton.disabled = true;
+    DOM.createDiamondOrderButton.textContent = "Buyurtma yaratilmoqda\u2026";
+    try {
+      const result = await apiRequest("/api/diamond-payments/orders", { method: "POST", body: { diamonds } });
+      renderDiamondPaymentOrder(result.order, result.serverNow);
+    } catch (error) {
+      setDiamondPaymentNotice(error.message || "Buyurtma yaratilmadi.", "error");
+    } finally {
+      DOM.createDiamondOrderButton.textContent = "Sotib olish";
+      updateDiamondPriceSummary();
+    }
+  }
+  function startDiamondOrderPolling() {
+    if (diamondPaymentPollTimer || !diamondPaymentOrder?.orderId) return;
+    diamondPaymentPollCount = 0;
+    const poll = async () => {
+      diamondPaymentPollTimer = -1;
+      if (!diamondPaymentOrder?.orderId || DOM.diamondPaymentModal.hidden || diamondPaymentPollCount >= 120) {
+        stopDiamondPaymentTimers();
+        return;
+      }
+      diamondPaymentPollCount += 1;
+      try {
+        const result = await fetchDiamondPaymentOrder(diamondPaymentOrder.orderId);
+        renderDiamondPaymentOrder(result.order, result.serverNow);
+        if (result.order.status === "paid") {
+          await loadWallet();
+          DOM.diamondSuccessBalance.textContent = `${Number(state.walletBalance).toLocaleString("uz-UZ")} olmos`;
+          stopDiamondPaymentTimers();
+          return;
+        }
+        if (["cancelled", "expired", "rejected"].includes(result.order.status)) {
+          stopDiamondPaymentTimers();
+          return;
+        }
+      } catch (error) {
+        console.warn("Olmos buyurtmasi tekshiruvi:", error.message);
+      }
+      diamondPaymentPollTimer = setTimeout(poll, 3e3);
+    };
+    diamondPaymentPollTimer = setTimeout(poll, 2500);
+  }
+  async function uploadDiamondReceipt() {
+    if (!diamondPaymentOrder?.orderId) return;
+    if (!diamondReceiptSelectedFile) {
+      DOM.submitDiamondReceiptButton.disabled = true;
+      DOM.submitDiamondReceiptButton.textContent = "Tekshirilmoqda\u2026";
+      try {
+        const result = await fetchDiamondPaymentOrder(diamondPaymentOrder.orderId);
+        renderDiamondPaymentOrder(result.order, result.serverNow);
+        if (result.order.status === "paid") {
+          await loadWallet();
+          DOM.diamondSuccessBalance.textContent = `${Number(state.walletBalance).toLocaleString("uz-UZ")} olmos`;
+          setDiamondPaymentNotice(
+            "HamyonAPI to\u2018lovni tasdiqladi. Olmoslar balansingizga qo\u2018shildi.",
+            "success"
+          );
+        } else {
+          setDiamondPaymentNotice(
+            "HamyonAPI hali to\u2018lovni tasdiqlamadi. Tasdiq kelishi bilan balans avtomatik yangilanadi."
+          );
+          startDiamondOrderPolling();
+        }
+      } catch (error) {
+        setDiamondPaymentNotice(error.message || "To\u2018lov holatini tekshirib bo\u2018lmadi.", "error");
+      } finally {
+        if (diamondPaymentOrder?.status === "awaiting_payment") {
+          DOM.submitDiamondReceiptButton.disabled = false;
+          DOM.submitDiamondReceiptButton.textContent = "To\u2018ladim \u2014 holatni tekshirish";
+        }
+      }
+      return;
+    }
+    if (!diamondPaymentConfig?.receiptUploadAvailable) {
+      setDiamondPaymentNotice("Chek saqlash xizmati sozlanmagan. To\u2018lov HamyonAPI orqali avtomatik tekshiriladi.");
+      return;
+    }
+    DOM.submitDiamondReceiptButton.disabled = true;
+    DOM.submitDiamondReceiptButton.textContent = "Chek yuborilmoqda\u2026";
+    setDiamondPaymentNotice("Chek saqlanmoqda. To\u2018lovning haqiqiy tasdig\u2018ini HamyonAPI beradi.");
+    try {
+      const form = new FormData();
+      form.append("receipt", diamondReceiptSelectedFile, diamondReceiptSelectedFile.name);
+      const result = await apiRequest(
+        `/api/diamond-payments/orders/${encodeURIComponent(diamondPaymentOrder.orderId)}/receipt`,
+        { method: "POST", body: form }
+      );
+      clearDiamondReceiptPreview();
+      setDiamondPaymentNotice(
+        "Chek yuborildi. HamyonAPI to\u2018lov tasdig\u2018i avtomatik kutilmoqda.",
+        "success"
+      );
+      renderDiamondPaymentOrder(result.order, result.serverNow);
+    } catch (error) {
+      setDiamondPaymentNotice(error.message || "Chek yuborilmadi.", "error");
+      DOM.submitDiamondReceiptButton.disabled = false;
+    } finally {
+      DOM.submitDiamondReceiptButton.textContent = "To\u2018ladim \u2014 holatni tekshirish";
+    }
+  }
+  async function cancelDiamondOrder() {
+    if (!diamondPaymentOrder?.orderId) return;
+    if (!window.confirm("Buyurtmani bekor qilasizmi? Agar to\u2018lov amalga oshgan bo\u2018lsa, olmoslar balansga qo\u2018shiladi.")) return;
+    DOM.cancelDiamondOrderButton.disabled = true;
+    try {
+      const result = await apiRequest(
+        `/api/diamond-payments/orders/${encodeURIComponent(diamondPaymentOrder.orderId)}/cancel`,
+        { method: "POST", body: {} }
+      );
+      diamondPaymentOrder = result.order;
+      if (result.paid || result.order?.status === "paid") {
+        removeRememberedDiamondOrder();
+        stopDiamondPaymentTimers();
+        renderDiamondPaymentOrder(result.order, result.serverNow);
+        await loadWallet();
+        DOM.diamondSuccessBalance.textContent = `${Number(state.walletBalance).toLocaleString("uz-UZ")} olmos`;
+        setDiamondPaymentNotice(
+          "HamyonAPI to\u2018lov amalga oshganini tasdiqladi. Olmoslar balansingizga qo\u2018shildi.",
+          "success"
+        );
+        return;
+      }
+      if (result.order?.status === "cancelled") {
+        stopDiamondPaymentTimers();
+        removeRememberedDiamondOrder();
+        showDiamondPurchaseStep();
+        setDiamondPaymentNotice(
+          "Buyurtma HamyonAPI tomonidan bekor qilindi.",
+          "success"
+        );
+        return;
+      }
+      renderDiamondPaymentOrder(result.order, result.serverNow);
+      setDiamondPaymentNotice("Buyurtma holati yangilandi.");
+    } catch (error) {
+      setDiamondPaymentNotice(
+        error.message || "Buyurtmani bekor qilib bo\u2018lmadi.",
+        "error"
+      );
+      try {
+        const latest = await fetchDiamondPaymentOrder(diamondPaymentOrder.orderId);
+        diamondPaymentOrder = latest.order;
+        renderDiamondPaymentOrder(latest.order, latest.serverNow);
+        if (latest.order?.status === "paid") {
+          await loadWallet();
+          DOM.diamondSuccessBalance.textContent = `${Number(state.walletBalance).toLocaleString("uz-UZ")} olmos`;
+        }
+      } catch (refreshError) {
+        console.warn("Buyurtma holatini qayta tekshirish:", refreshError.message);
+      }
+    } finally {
+      DOM.cancelDiamondOrderButton.disabled = false;
+    }
+  }
+  function bindDiamondPaymentLifecycle() {
+    if (diamondPaymentLifecycleBound) return;
+    diamondPaymentLifecycleBound = true;
+    const refreshIfActive = () => {
+      if (document.visibilityState === "visible" && state.isAuthenticated && !Capacitor.isNativePlatform()) {
+        void syncDiamondPaymentOrder({ openIfActive: !DOM.diamondPaymentModal.hidden });
+      }
+    };
+    document.addEventListener("visibilitychange", refreshIfActive);
+    window.addEventListener("pageshow", refreshIfActive);
+    window.addEventListener("focus", refreshIfActive);
+    window.addEventListener("online", refreshIfActive);
+    if (Capacitor.isNativePlatform()) {
+      void App.addListener("appStateChange", ({ isActive }) => {
+        if (isActive && state.isAuthenticated) void loadWallet();
+      }).catch((error) => console.warn("Capacitor app lifecycle listener:", error.message));
+    }
+  }
+  function closeDiamondPaymentModal() {
+    if (DOM.diamondPaymentModal) DOM.diamondPaymentModal.hidden = true;
+    stopDiamondPaymentTimers();
+    clearDiamondReceiptPreview();
+  }
   async function loadWallet() {
     if (!state.isAuthenticated || !state.currentUser) {
       state.walletBalance = 0;
@@ -2976,6 +3104,8 @@
       state.currentUser = normalizeUserResponse(result);
       state.isAuthenticated = true;
       await loadWallet();
+      bindDiamondPaymentLifecycle();
+      await restoreDiamondPaymentOrder({ open: true });
       updateAuthInterface();
       return state.currentUser;
     } catch (error) {
@@ -3102,11 +3232,17 @@
     saveState();
     return conversation;
   }
+  function getMessagePreview(message) {
+    if (!message) return "";
+    if (message.type === "image") return "\u{1F4F7} Rasm yuborildi";
+    if (message.type === "audio") return "Ovozli xabar (endi qo\u2018llab-quvvatlanmaydi)";
+    return message.content || message.text || "Xabar yuborildi";
+  }
   function updateConversation(userId) {
     const conversation = getConversation(userId);
     if (!conversation) return;
     const lastMessage = getLastMessage(userId);
-    conversation.lastMessage = lastMessage ? lastMessage.content : "";
+    conversation.lastMessage = getMessagePreview(lastMessage);
     conversation.updatedAt = lastMessage ? lastMessage.createdAt : (/* @__PURE__ */ new Date()).toISOString();
     saveState();
   }
@@ -3203,7 +3339,7 @@
         preview += preview ? ` \xB7 ${user.district}` : user.district;
       }
       if (lastMessage) {
-        preview = lastMessage.type === "image" ? "Rasm yuborildi" : lastMessage.content || lastMessage.text || "Xabar yuborildi";
+        preview = getMessagePreview(lastMessage);
       } else if (conversation?.lastMessageText) {
         preview = conversation.lastMessageText;
       } else if (typeof conversation?.lastMessage === "string" && conversation.lastMessage) {
@@ -3733,6 +3869,9 @@
         content = "<span>" + escapeHTML(message.content || "") + "</span>";
       }
       const statusIcon = outgoing && message.type !== "video-call" ? message.isRead ? '<i class="fa-solid fa-check-double message-status read"></i>' : '<i class="fa-solid fa-check message-status"></i>' : "";
+      const avatarUrl = outgoing ? state.currentUser?.avatar || APP_CONFIG.defaultAvatar : user.avatar || APP_CONFIG.defaultAvatar;
+      const avatarOnline = outgoing ? Boolean(state.currentUser?.online) : Boolean(user.online);
+      const messageAvatar = '<span class="message-avatar-wrap' + (avatarOnline ? " is-online" : "") + '"><img class="message-avatar" src="' + escapeHTML(avatarUrl) + '" alt="' + escapeHTML(outgoing ? "Siz" : user.name) + '" loading="lazy"><i aria-hidden="true"></i></span>';
       return `
             ${dateDivider}
 
@@ -3743,6 +3882,7 @@
                 ${isSelected ? "message-selected" : ""}"
                 data-message-id="${escapeHTML(message.id)}"
             >
+                ${outgoing ? "" : messageAvatar}
                 <div class="message-bubble">
                     <div class="message-content">
                         ${content}
@@ -3755,6 +3895,7 @@
                         ${statusIcon}
                     </div>
                 </div>
+                ${outgoing ? messageAvatar : ""}
             </div>
         `;
     }).join("");
@@ -3830,7 +3971,7 @@
         (item) => String(item.serverId || item.id) === String(message.conversationId)
       );
       if (conversation) {
-        conversation.lastMessage = message.content;
+        conversation.lastMessage = getMessagePreview(message);
         conversation.updatedAt = message.createdAt;
       }
       const selectedUser = getSelectedUser();
@@ -3897,8 +4038,54 @@
       );
     }
   }
+  var filterDefaultsInitialized = false;
   function openFilterModal() {
+    if (!filterDefaultsInitialized) {
+      const user = state.currentUser;
+      if (user?.gender === "male") DOM.filterGender.value = "female";
+      else if (user?.gender === "female") DOM.filterGender.value = "male";
+      if (user?.region) {
+        DOM.filterRegion.value = user.region;
+        updateDistrictOptions();
+        if (user.district) DOM.filterDistrict.value = user.district;
+      }
+      filterDefaultsInitialized = true;
+    }
+    const minSlider = document.getElementById("filterAgeMinSlider");
+    const maxSlider = document.getElementById("filterAgeMaxSlider");
+    minSlider.value = state.filters.ageMin || 18;
+    maxSlider.value = state.filters.ageMax || 100;
+    DOM.filterAgeMin.value = state.filters.ageMin || "";
+    DOM.filterAgeMax.value = state.filters.ageMax || "";
+    syncFilterAgeRange(false);
+    syncFilterChoiceCards();
     DOM.filterModal.hidden = false;
+  }
+  function syncFilterAgeRange(updateValues = true, changed = "") {
+    const minSlider = document.getElementById("filterAgeMinSlider");
+    const maxSlider = document.getElementById("filterAgeMaxSlider");
+    if (Number(minSlider.value) > Number(maxSlider.value)) {
+      if (changed === "min") maxSlider.value = minSlider.value;
+      else minSlider.value = maxSlider.value;
+    }
+    document.getElementById("filterAgeMinValue").textContent = minSlider.value;
+    document.getElementById("filterAgeMaxValue").textContent = maxSlider.value;
+    if (updateValues) {
+      DOM.filterAgeMin.value = minSlider.value;
+      DOM.filterAgeMax.value = maxSlider.value;
+    }
+  }
+  function syncFilterChoiceCards() {
+    document.querySelectorAll("[data-filter-gender]").forEach((card) => {
+      const selected = card.dataset.filterGender === DOM.filterGender.value;
+      card.classList.toggle("is-selected", selected);
+      card.setAttribute("aria-pressed", String(selected));
+    });
+    document.querySelectorAll("[data-filter-intention]").forEach((card) => {
+      const selected = card.dataset.filterIntention === DOM.filterIntention.value;
+      card.classList.toggle("is-selected", selected);
+      card.setAttribute("aria-pressed", String(selected));
+    });
   }
   function closeFilterModal() {
     DOM.filterModal.hidden = true;
@@ -3947,7 +4134,7 @@
       district: DOM.filterDistrict.value,
       maritalStatus: DOM.filterMaritalStatus.value,
       intention: DOM.filterIntention.value,
-      language: DOM.filterLanguage.value
+      language: ""
     };
     if (nextFilters.ageMin && Number(nextFilters.ageMin) < 18) {
       showNotification("Yosh chegarasi 18 dan boshlanadi.", "error");
@@ -3978,8 +4165,13 @@
       intention: "",
       language: ""
     };
-    DOM.filterForm.reset();
+    DOM.filterAgeMin.value = "";
+    DOM.filterAgeMax.value = "";
+    document.getElementById("filterAgeMinSlider").value = 18;
+    document.getElementById("filterAgeMaxSlider").value = 100;
+    syncFilterAgeRange(false);
     updateDistrictOptions();
+    syncFilterChoiceCards();
     renderPeople();
     renderOnlineUsers();
   }
@@ -4283,7 +4475,50 @@
       return;
     }
     DOM.deviceManagementModal.hidden = false;
+    void loadComplianceContact();
     await loadDevices();
+  }
+  async function loadComplianceContact() {
+    try {
+      const result = await apiRequest("/api/public/compliance-config");
+      if (DOM.settingsSupportLink && result.contactEmail) {
+        DOM.settingsSupportLink.href = `mailto:${encodeURIComponent(result.contactEmail)}`;
+      } else if (DOM.settingsSupportLink) {
+        DOM.settingsSupportLink.href = "privacy-policy.html#contact";
+      }
+    } catch (_) {
+      if (DOM.settingsSupportLink) DOM.settingsSupportLink.href = "privacy-policy.html#contact";
+    }
+  }
+  function closeAccountDeletionModal() {
+    DOM.deleteAccountModal.hidden = true;
+    DOM.deleteAccountForm.reset();
+    DOM.deleteAccountStatus.hidden = true;
+    DOM.deleteAccountStatus.textContent = "";
+  }
+  async function submitInAppAccountDeletion(event) {
+    event.preventDefault();
+    if (!DOM.deleteAccountForm.reportValidity()) return;
+    DOM.confirmDeleteAccountButton.disabled = true;
+    DOM.deleteAccountStatus.hidden = false;
+    DOM.deleteAccountStatus.textContent = "Akkaunt va unga bog\u2018liq ma\u2019lumotlar o\u2018chirilmoqda\u2026";
+    try {
+      await apiRequest("/api/account", {
+        method: "DELETE",
+        body: { password: DOM.deleteAccountPassword.value }
+      });
+      try {
+        localStorage.removeItem(APP_CONFIG.storageKey);
+        localStorage.removeItem(PENDING_REGISTRATION_KEY);
+      } catch (_) {
+      }
+      if (muloqSocket) muloqSocket.disconnect();
+      DOM.deleteAccountStatus.textContent = "Akkaunt o\u2018chirildi. Ilovadan chiqarilyapsiz\u2026";
+      window.setTimeout(() => window.location.reload(), 900);
+    } catch (error) {
+      DOM.deleteAccountStatus.textContent = error.message || "O\u2018chirish yakunlanmadi. Tashqi sahifadan qayta urinib ko\u2018ring.";
+      DOM.confirmDeleteAccountButton.disabled = false;
+    }
   }
   function createDeviceElement(device) {
     const card = document.createElement("article");
@@ -4417,6 +4652,62 @@
   }
   function bindEvents() {
     bindAuthEvents();
+    DOM.diamondTopUpButton?.addEventListener("click", () => void openDiamondPaymentModal());
+    DOM.diamondPaymentModal?.addEventListener("click", (event) => {
+      if (event.target === DOM.diamondPaymentModal || event.target.closest("[data-close-diamond-payment]")) closeDiamondPaymentModal();
+    });
+    DOM.diamondQuantity?.addEventListener("input", updateDiamondPriceSummary);
+    DOM.diamondQuantityMinus?.addEventListener("click", () => {
+      DOM.diamondQuantity.value = String(Math.max(Number(DOM.diamondQuantity.min) || 5, (Number(DOM.diamondQuantity.value) || 5) - 1));
+      updateDiamondPriceSummary();
+    });
+    DOM.diamondQuantityPlus?.addEventListener("click", () => {
+      DOM.diamondQuantity.value = String(Math.min(Number(DOM.diamondQuantity.max) || 1e5, (Number(DOM.diamondQuantity.value) || 5) + 1));
+      updateDiamondPriceSummary();
+    });
+    DOM.createDiamondOrderButton?.addEventListener("click", () => void createDiamondOrder());
+    DOM.diamondReceiptFile?.addEventListener("change", () => {
+      const file = DOM.diamondReceiptFile.files?.[0];
+      clearDiamondReceiptPreview();
+      if (!file) return;
+      if (!(/* @__PURE__ */ new Set(["image/jpeg", "image/png"])).has(file.type) || file.size > 4 * 1024 * 1024) {
+        setDiamondPaymentNotice(
+          file.size > 4 * 1024 * 1024 ? "Chek hajmi 4 MB dan oshmasligi kerak." : "JPG yoki PNG formatidagi chek rasmini tanlang.",
+          "error"
+        );
+        return;
+      }
+      diamondReceiptSelectedFile = file;
+      diamondReceiptPreviewUrl = URL.createObjectURL(file);
+      DOM.diamondReceiptPreview.src = diamondReceiptPreviewUrl;
+      DOM.diamondReceiptPreview.hidden = false;
+      DOM.diamondReceiptLabel.textContent = file.name;
+      DOM.submitDiamondReceiptButton.disabled = false;
+      DOM.submitDiamondReceiptButton.textContent = "Chekni yuborish";
+      setDiamondPaymentNotice("");
+    });
+    DOM.submitDiamondReceiptButton?.addEventListener("click", () => void uploadDiamondReceipt());
+    DOM.cancelDiamondOrderButton?.addEventListener("click", () => void cancelDiamondOrder());
+    DOM.copyDiamondCardButton?.addEventListener("click", async () => {
+      const card = String(
+        diamondPaymentOrder?.providerCard || diamondPaymentConfig?.cardNumber || ""
+      ).replace(/\s/g, "");
+      if (!card) return;
+      try {
+        await navigator.clipboard.writeText(card);
+        setDiamondPaymentNotice("Karta raqami nusxalandi.", "success");
+      } catch (_) {
+        const helper = document.createElement("textarea");
+        helper.value = card;
+        helper.style.position = "fixed";
+        helper.style.opacity = "0";
+        document.body.append(helper);
+        helper.select();
+        document.execCommand("copy");
+        helper.remove();
+        setDiamondPaymentNotice("Karta raqami nusxalandi.", "success");
+      }
+    });
     console.log("DOM elementlarini tekshirish boshlandi:");
     Object.entries(DOM).forEach(([key, element]) => {
       if (element === null) {
@@ -4463,6 +4754,7 @@
       unblockUser(button.dataset.unblockUserId);
     });
     DOM.messagesList?.addEventListener("click", (event) => {
+      if (event.target.closest("button, a, input, video")) return;
       const row = event.target.closest("[data-message-id]");
       if (!row) return;
       toggleMessageSelection(row.dataset.messageId);
@@ -4497,6 +4789,16 @@
       }
     });
     DOM.filterForm?.addEventListener("submit", applyFilters);
+    document.getElementById("filterAgeMinSlider")?.addEventListener("input", () => syncFilterAgeRange(true, "min"));
+    document.getElementById("filterAgeMaxSlider")?.addEventListener("input", () => syncFilterAgeRange(true, "max"));
+    document.querySelectorAll("[data-filter-gender]").forEach((card) => card.addEventListener("click", () => {
+      DOM.filterGender.value = card.dataset.filterGender;
+      syncFilterChoiceCards();
+    }));
+    document.querySelectorAll("[data-filter-intention]").forEach((card) => card.addEventListener("click", () => {
+      DOM.filterIntention.value = card.dataset.filterIntention;
+      syncFilterChoiceCards();
+    }));
     DOM.filterForm?.addEventListener("reset", () => {
       window.setTimeout(resetFilters, 0);
     });
@@ -4526,61 +4828,6 @@
       if (!DOM.emojiPicker || DOM.emojiPicker.hidden) return;
       if (DOM.emojiPicker.contains(event.target) || DOM.emojiButton?.contains(event.target)) return;
       DOM.emojiPicker.hidden = true;
-    });
-    DOM.faceVideoButton?.addEventListener("click", videoCallStart);
-    DOM.videoCallAcceptButton?.addEventListener("click", videoCallAcceptIncoming);
-    DOM.videoCallDeclineButton?.addEventListener("click", videoCallDeclineIncoming);
-    DOM.videoCallEndButton?.addEventListener("click", () => videoCallEnd(true));
-    const toggleVideoLayout = () => {
-      DOM.videoCallStage?.classList.toggle("self-view-large");
-    };
-    DOM.videoCallLocalContainer?.addEventListener("click", toggleVideoLayout);
-    DOM.videoCallLocalContainer?.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      toggleVideoLayout();
-    });
-    DOM.videoCallRemoteVideo?.addEventListener("click", () => {
-      if (DOM.videoCallStage?.classList.contains("self-view-large")) {
-        toggleVideoLayout();
-      }
-    });
-    DOM.videoCallRemoteVideo?.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      if (!DOM.videoCallStage?.classList.contains("self-view-large")) return;
-      event.preventDefault();
-      toggleVideoLayout();
-    });
-    DOM.videoCallCloseButton?.addEventListener("click", () => {
-      if (videoCallPendingIncoming && !videoCallConversationId) {
-        videoCallDeclineIncoming();
-      } else {
-        videoCallEnd(true);
-      }
-    });
-    DOM.videoCallMicButton?.addEventListener("click", () => {
-      if (!videoCallLocalStream) return;
-      videoCallMicEnabled = !videoCallMicEnabled;
-      videoCallLocalStream.getAudioTracks().forEach((track) => {
-        track.enabled = videoCallMicEnabled;
-      });
-      DOM.videoCallMicButton.innerHTML = videoCallMicEnabled ? '<i class="fa-solid fa-microphone"></i> Mikrofon' : '<i class="fa-solid fa-microphone-slash"></i> Ovoz o\u2018chiq';
-    });
-    DOM.videoCallCameraButton?.addEventListener("click", () => {
-      if (!videoCallLocalStream) return;
-      videoCallCameraEnabled = !videoCallCameraEnabled;
-      videoCallLocalStream.getVideoTracks().forEach((track) => {
-        track.enabled = videoCallCameraEnabled;
-      });
-      DOM.videoCallCameraButton.innerHTML = videoCallCameraEnabled ? '<i class="fa-solid fa-video"></i> Kamera' : '<i class="fa-solid fa-video-slash"></i> Kamera o\u2018chiq';
-    });
-    DOM.videoCallModal?.addEventListener("click", (event) => {
-      if (event.target !== DOM.videoCallModal) return;
-      if (videoCallPendingIncoming && !videoCallConversationId) {
-        videoCallDeclineIncoming();
-      } else {
-        videoCallEnd(true);
-      }
     });
     DOM.openProfilePanelButton?.addEventListener("click", () => {
       if (!state.selectedUserId) return;
@@ -4628,8 +4875,85 @@
         closeMyProfileEditor();
       }
     });
+    DOM.profileWizardNext?.addEventListener("click", () => advanceProfileWizard(1));
+    DOM.profileWizardBack?.addEventListener("click", () => advanceProfileWizard(-1));
+    document.querySelectorAll(".profile-gender-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        DOM.editProfileGender.value = card.dataset.genderValue;
+        syncProfileGenderCards();
+      });
+    });
+    const ageSlider = document.getElementById("editProfileAgeSlider");
+    ageSlider?.addEventListener("input", () => {
+      DOM.editProfileAge.value = ageSlider.value;
+      document.getElementById("profileAgeValue").value = `${ageSlider.value} yosh`;
+    });
+    document.getElementById("profileAvatarPicker")?.addEventListener("click", () => DOM.editProfileAvatar.click());
+    DOM.editProfileAvatar?.addEventListener("change", () => {
+      const file = DOM.editProfileAvatar.files?.[0];
+      if (file) document.getElementById("profileAvatarPreview").src = URL.createObjectURL(file);
+    });
+    document.querySelectorAll(".profile-choice-chips").forEach((group) => {
+      group.addEventListener("click", (event) => {
+        const chip = event.target.closest("[data-choice-value]");
+        if (!chip) return;
+        const input = document.getElementById(group.dataset.choiceTarget);
+        if (!input) return;
+        const selected = input.value.split(",").map((value2) => value2.trim()).filter(Boolean);
+        const value = chip.dataset.choiceValue;
+        const updated = selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value];
+        input.value = updated.join(", ");
+        syncProfileChoiceChips(group, updated);
+      });
+    });
+    document.querySelectorAll(".profile-custom-select").forEach((group) => {
+      group.querySelector(".profile-custom-select-trigger")?.addEventListener("click", () => {
+        const menu = group.querySelector(".profile-custom-select-menu");
+        const shouldOpen = menu.hidden;
+        closeProfileCustomSelects();
+        if (shouldOpen && !group.classList.contains("is-disabled")) {
+          menu.hidden = false;
+          group.classList.add("is-open");
+          group.querySelector(".profile-custom-select-trigger").setAttribute("aria-expanded", "true");
+          const search = group.querySelector(".profile-custom-select-search");
+          search.value = "";
+          filterProfileCustomOptions(group, "");
+          search.focus();
+        }
+      });
+      group.querySelector(".profile-custom-select-search")?.addEventListener("input", (event) => {
+        filterProfileCustomOptions(group, event.target.value);
+      });
+      group.querySelector(".profile-custom-select-search")?.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeProfileCustomSelects();
+      });
+      group.querySelector(".profile-custom-select-options")?.addEventListener("click", (event) => {
+        const option = event.target.closest("[data-option-value]");
+        if (!option || option.disabled) return;
+        const select = document.getElementById(group.dataset.selectTarget);
+        select.value = option.dataset.optionValue;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        closeProfileCustomSelects();
+        refreshProfileCustomSelects();
+      });
+    });
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest(".profile-custom-select")) closeProfileCustomSelects();
+    });
     DOM.editProfileForm?.addEventListener("submit", saveMyProfile);
     DOM.settingsButton?.addEventListener("click", openDeviceManagement);
+    DOM.openDeleteAccountButton?.addEventListener("click", () => {
+      if (!state.isAuthenticated) return;
+      DOM.deviceManagementModal.hidden = true;
+      DOM.deleteAccountModal.hidden = false;
+      DOM.deleteAccountPassword.focus();
+    });
+    DOM.closeDeleteAccountModal?.addEventListener("click", closeAccountDeletionModal);
+    DOM.cancelDeleteAccountButton?.addEventListener("click", closeAccountDeletionModal);
+    DOM.deleteAccountModal?.addEventListener("click", (event) => {
+      if (event.target === DOM.deleteAccountModal) closeAccountDeletionModal();
+    });
+    DOM.deleteAccountForm?.addEventListener("submit", submitInAppAccountDeletion);
     DOM.closeDeviceManagementModal?.addEventListener(
       "click",
       closeDeviceManagement
@@ -4648,17 +4972,16 @@
     DOM.chatMoreButton?.addEventListener("click", () => {
       openProfile(state.selectedUserId);
     });
-    DOM.callButton?.addEventListener("click", () => {
-      showNotification("Qo'ng'iroq funksiyasi keyingi bosqichda qo'shiladi.");
-    });
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
       closeAuthModal();
       closeDeviceManagement();
+      closeAccountDeletionModal();
       closeFilterModal();
       closeMobileProfile();
       closeMobileChat();
       closeMyProfileEditor();
+      closeDiamondPaymentModal();
     });
   }
   function updateChildrenCountVisibility() {
@@ -4680,8 +5003,12 @@
         return;
       }
       DOM.editProfileName.value = user.name || "";
-      DOM.editProfileAge.value = user.age || "";
+      const ageSlider = document.getElementById("editProfileAgeSlider");
+      ageSlider.value = user.age || 18;
+      DOM.editProfileAge.value = ageSlider.value;
+      document.getElementById("profileAgeValue").value = `${ageSlider.value} yosh`;
       DOM.editProfileGender.value = user.gender || "male";
+      syncProfileGenderCards();
       DOM.editProfileRegion.value = user.region || "";
       populateDistrictSelect(
         DOM.editProfileDistrict,
@@ -4691,16 +5018,23 @@
           placeholder: "Tumanni tanlang"
         }
       );
+      refreshProfileCustomSelects();
       DOM.editProfileMaritalStatus.value = user.maritalStatus || "";
       DOM.editProfileChildrenCount.value = user.childrenCount || "";
       updateChildrenCountVisibility();
       DOM.editProfileBio.value = user.bio || "";
       DOM.editProfileInterests.value = Array.isArray(user.interests) ? user.interests.join(", ") : "";
       DOM.editProfileLanguages.value = Array.isArray(user.languages) ? user.languages.join(", ") : "";
+      document.querySelectorAll(".profile-choice-chips").forEach((group) => {
+        const input = document.getElementById(group.dataset.choiceTarget);
+        syncProfileChoiceChips(group, input?.value.split(",").map((value) => value.trim()).filter(Boolean) || []);
+      });
       DOM.editProfileIntention.value = user.intention || "communication";
       DOM.editProfileAvatar.value = "";
       DOM.editProfileAvatar.required = !user.hasAvatar;
+      document.getElementById("profileAvatarPreview").src = user.avatar || APP_CONFIG.defaultAvatar;
       DOM.editProfileModal.hidden = false;
+      resetProfileWizard();
     } catch (error) {
       console.error("Profilni ochishda xatolik:", error);
       showNotification(
@@ -4708,6 +5042,173 @@
         "error"
       );
     }
+  }
+  var profileWizardIndex = 0;
+  var profileWizardAnimating = false;
+  function syncProfileGenderCards() {
+    document.querySelectorAll(".profile-gender-card").forEach((card) => {
+      const selected = card.dataset.genderValue === DOM.editProfileGender.value;
+      card.classList.toggle("is-selected", selected);
+      card.setAttribute("aria-pressed", String(selected));
+    });
+  }
+  function closeProfileCustomSelects() {
+    document.querySelectorAll(".profile-custom-select").forEach((group) => {
+      group.querySelector(".profile-custom-select-menu").hidden = true;
+      group.querySelector(".profile-custom-select-trigger").setAttribute("aria-expanded", "false");
+      group.classList.remove("is-open");
+    });
+  }
+  function refreshProfileCustomSelects() {
+    document.querySelectorAll(".profile-custom-select").forEach((group) => {
+      const select = document.getElementById(group.dataset.selectTarget);
+      if (!select) return;
+      const trigger = group.querySelector(".profile-custom-select-trigger");
+      const selected = select.options[select.selectedIndex];
+      trigger.querySelector("span").textContent = selected?.textContent || "Tanlang";
+      trigger.disabled = select.disabled;
+      group.classList.toggle("is-disabled", select.disabled);
+      const options = group.querySelector(".profile-custom-select-options");
+      options.replaceChildren(...[...select.options].map((item) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "profile-custom-select-option";
+        button.dataset.optionValue = item.value;
+        button.textContent = item.textContent;
+        button.disabled = item.disabled || !item.value;
+        button.setAttribute("role", "option");
+        button.setAttribute("aria-selected", String(item.selected));
+        button.classList.toggle("is-selected", item.selected);
+        return button;
+      }));
+    });
+  }
+  function filterProfileCustomOptions(group, query) {
+    const normalized = query.trim().toLocaleLowerCase();
+    group.querySelectorAll(".profile-custom-select-option").forEach((option) => {
+      option.hidden = !option.textContent.toLocaleLowerCase().includes(normalized);
+    });
+  }
+  function syncProfileChoiceChips(group, selectedValues) {
+    const selected = new Set(selectedValues);
+    const knownValues = new Set([...group.querySelectorAll("[data-choice-value]")].map((chip) => chip.dataset.choiceValue));
+    selectedValues.filter((value) => !knownValues.has(value)).forEach((value) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "profile-choice-chip";
+      chip.dataset.choiceValue = value;
+      chip.textContent = value;
+      group.append(chip);
+    });
+    group.querySelectorAll("[data-choice-value]").forEach((chip) => {
+      const isSelected = selected.has(chip.dataset.choiceValue);
+      chip.classList.toggle("is-selected", isSelected);
+      chip.setAttribute("aria-pressed", String(isSelected));
+    });
+  }
+  function getProfileWizardSteps() {
+    return [...document.querySelectorAll("#editProfileForm .profile-wizard-step")].filter((step) => step.id !== "editProfileChildrenCountGroup" || DOM.editProfileMaritalStatus.value === "divorced");
+  }
+  function resetProfileWizard() {
+    profileWizardIndex = 0;
+    profileWizardAnimating = false;
+    renderProfileWizard();
+  }
+  function advanceProfileWizard(direction) {
+    if (profileWizardAnimating) return;
+    const steps = getProfileWizardSteps();
+    const onReview = profileWizardIndex >= steps.length;
+    const current = onReview ? document.getElementById("profileWizardReview") : steps[profileWizardIndex];
+    if (direction < 0 && profileWizardIndex === 0) return;
+    if (direction > 0 && current && !onReview) {
+      const field = current.querySelector("input, select, textarea");
+      if (field?.required && !field.checkValidity()) {
+        const message = field.validity.valueMissing ? "Iltimos, ma\u2019lumotni to\u2018ldiring." : field.validity.rangeUnderflow ? "Yosh kamida 18 bo\u2018lishi kerak." : field.validity.rangeOverflow ? "Kiritilgan qiymat ruxsat etilgan chegaradan oshdi." : "Iltimos, to\u2018g\u2018ri ma\u2019lumot kiriting.";
+        showProfileWizardError(field, message);
+        return;
+      }
+      if (field?.type === "file" && field.files?.length) {
+        const file = field.files[0];
+        if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+          showProfileWizardError(field, "JPG, PNG yoki WebP formatidagi rasm tanlang.");
+          return;
+        }
+      }
+    }
+    if (!current) return;
+    profileWizardAnimating = true;
+    current.classList.remove("wizard-step-enter");
+    current.classList.add("wizard-step-exit");
+    window.setTimeout(() => {
+      profileWizardIndex = Math.max(0, Math.min(steps.length, profileWizardIndex + direction));
+      current.classList.remove("wizard-step-exit");
+      if (profileWizardIndex === steps.length) renderProfileWizardSummary();
+      renderProfileWizard();
+      profileWizardAnimating = false;
+    }, 160);
+  }
+  function showProfileWizardError(field, message) {
+    let error = field.parentElement.querySelector(".profile-wizard-error");
+    if (!error) {
+      error = document.createElement("p");
+      error.className = "profile-wizard-error";
+      error.setAttribute("role", "alert");
+      field.insertAdjacentElement("afterend", error);
+    }
+    error.textContent = message;
+    field.setAttribute("aria-invalid", "true");
+    const clear = () => {
+      error.remove();
+      field.removeAttribute("aria-invalid");
+    };
+    field.addEventListener("input", clear, { once: true });
+    field.addEventListener("change", clear, { once: true });
+    field.focus();
+  }
+  function renderProfileWizard() {
+    const steps = getProfileWizardSteps();
+    const review = document.getElementById("profileWizardReview");
+    const onReview = profileWizardIndex >= steps.length;
+    steps.forEach((step, index) => {
+      step.hidden = onReview || index !== profileWizardIndex;
+      step.classList.toggle("wizard-step-enter", !step.hidden);
+    });
+    if (review) review.hidden = !onReview;
+    const label = document.getElementById("profileWizardStepLabel");
+    const progress = document.getElementById("profileWizardProgress");
+    const title = steps[profileWizardIndex]?.dataset.stepTitle || "Tekshirish";
+    const prompt = steps[profileWizardIndex]?.dataset.stepPrompt;
+    if (label) label.textContent = onReview ? "Tekshirish" : `${profileWizardIndex + 1} / ${steps.length} \xB7 ${title}`;
+    if (progress) progress.style.width = `${onReview ? 100 : (profileWizardIndex + 1) / steps.length * 100}%`;
+    const heading = document.querySelector("#editProfileModal .modal-header h2");
+    if (heading) heading.textContent = onReview ? "Profilni tasdiqlash" : prompt;
+    const back = document.getElementById("profileWizardBack");
+    const next = document.getElementById("profileWizardNext");
+    if (back) {
+      back.hidden = onReview || profileWizardIndex === 0;
+      back.disabled = onReview || profileWizardIndex === 0;
+    }
+    if (next) next.hidden = onReview;
+    if (DOM.saveProfileButton) DOM.saveProfileButton.hidden = !onReview;
+  }
+  function renderProfileWizardSummary() {
+    const target = document.getElementById("profileWizardSummary");
+    if (!target) return;
+    const fields = [
+      ["Ism", DOM.editProfileName.value.trim()],
+      ["Yosh", `${DOM.editProfileAge.value} yosh`],
+      ["Jins", DOM.editProfileGender.selectedOptions[0]?.textContent],
+      ["Viloyat", DOM.editProfileRegion.value],
+      ["Shahar / tuman", DOM.editProfileDistrict.value],
+      ["Oilaviy holat", DOM.editProfileMaritalStatus.selectedOptions[0]?.textContent],
+      ["Farzandlar", DOM.editProfileChildrenCountGroup.hidden ? "\u2014" : DOM.editProfileChildrenCount.selectedOptions[0]?.textContent],
+      ["Men haqimda", DOM.editProfileBio.value.trim() || "\u2014"],
+      ["Qiziqishlar", DOM.editProfileInterests.value.trim() || "\u2014"],
+      ["Tillar", DOM.editProfileLanguages.value.trim() || "\u2014"],
+      ["Maqsad", DOM.editProfileIntention.selectedOptions[0]?.textContent],
+      ["Rasm", DOM.editProfileAvatar.files[0]?.name || (DOM.editProfileAvatar.required ? "Rasm tanlanmagan" : "O\u2018zgartirilmaydi")]
+    ];
+    target.innerHTML = fields.map(([name, value]) => `<div><span>${escapeHTML(name)}</span><strong>${escapeHTML(value || "\u2014")}</strong></div>`).join("");
   }
   function closeMyProfileEditor() {
     if (!DOM.editProfileModal) return;

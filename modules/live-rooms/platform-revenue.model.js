@@ -49,7 +49,7 @@ const platformRevenueSchema = new Schema({
     ownerId: {
         type: Schema.Types.ObjectId,
         ref: "User",
-        required: true,
+        default: null,
         index: true
     },
 

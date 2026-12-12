@@ -1,11 +1,5 @@
 import mongoose from "mongoose";
 import { AccessToken } from "livekit-server-sdk";
-import { deleteLiveKitRoomIfExists } from "./livekit-cleanup.js";
-
-import {
-    validatePurchaseRoom,
-    validateJoinPrivateRoom
-} from "./live-rooms.validation.js";
 
 const validId = value => mongoose.Types.ObjectId.isValid(value);
 const getUserId = req => req.user?._id;
@@ -52,65 +46,20 @@ function emitRoomEnded(io, roomId) {
     emitRoomEvent(io, roomId, "live-room:ended");
 }
 
+function emitCatalogUpdated(io, roomId) {
+    if (!io) return;
+    io.emit("live-rooms:catalog-updated", {
+        roomId: roomId ? String(roomId) : null,
+        updatedAt: new Date().toISOString()
+    });
+}
+
 export function createLiveRoomsController(service, io) {
     if (!service) {
         throw new Error("Live Rooms controller uchun service kerak.");
     }
 
     return {
-        catalog: async (req, res) => {
-            try {
-                const result = await service.getCatalog(getUserId(req));
-                return res.json({ success: true, ...result });
-            } catch (error) {
-                return sendError(res, error);
-            }
-        },
-
-        invitees: async (req, res) => {
-            try {
-                const result = await service.searchInviteCandidates(
-                    getUserId(req),
-                    req.query.q || ""
-                );
-
-                return res.json({
-                    success: true,
-                    users: result
-                });
-            } catch (error) {
-                return sendError(res, error);
-            }
-        },
-
-        purchaseRoom: async (req, res) => {
-            try {
-                const validation = validatePurchaseRoom(req.body || {});
-
-                if (!validation.valid) {
-                    return res.status(400).json({
-                        success: false,
-                        code: "VALIDATION_ERROR",
-                        message: validation.message
-                    });
-                }
-
-                const result = await service.purchaseRoom(
-                    getUserId(req),
-                    validation.value
-                );
-
-                emitParticipantsUpdated(io, result.room._id);
-
-                return res.status(201).json({
-                    success: true,
-                    ...result
-                });
-            } catch (error) {
-                return sendError(res, error);
-            }
-        },
-
         listRooms: async (req, res) => {
             try {
                 const result = await service.listRooms({
@@ -118,6 +67,8 @@ export function createLiveRoomsController(service, io) {
                     limit: req.query.limit,
                     userId: getUserId(req)
                 });
+
+                if (result.staleReleased > 0) emitCatalogUpdated(io);
 
                 return res.json({
                     success: true,
@@ -213,36 +164,7 @@ export function createLiveRoomsController(service, io) {
                 );
 
                 emitParticipantsUpdated(io, req.params.roomId);
-
-                return res.json({
-                    success: true,
-                    ...result
-                });
-            } catch (error) {
-                return sendError(res, error);
-            }
-        },
-
-        joinPrivateRoom: async (req, res) => {
-            try {
-                validateParamId(req.params.roomId, "Xona");
-
-                const validation = validateJoinPrivateRoom(req.body || {});
-                if (!validation.valid) {
-                    return res.status(400).json({
-                        success: false,
-                        code: "VALIDATION_ERROR",
-                        message: validation.message
-                    });
-                }
-
-                const result = await service.joinPrivateRoom(
-                    req.params.roomId,
-                    getUserId(req),
-                    validation.value.code
-                );
-
-                emitParticipantsUpdated(io, req.params.roomId);
+                emitCatalogUpdated(io, req.params.roomId);
 
                 return res.json({
                     success: true,
@@ -267,6 +189,7 @@ export function createLiveRoomsController(service, io) {
                 } else {
                     emitParticipantsUpdated(io, req.params.roomId);
                 }
+                emitCatalogUpdated(io, req.params.roomId);
 
                 return res.json({
                     success: true,
@@ -286,27 +209,9 @@ export function createLiveRoomsController(service, io) {
                     getUserId(req)
                 );
 
-                return res.json({
-                    success: true,
-                    ...result
-                });
-            } catch (error) {
-                return sendError(res, error);
-            }
-        },
-
-        expireRoom: async (req, res) => {
-            try {
-                validateParamId(req.params.roomId, "Xona");
-
-                const result = await service.expireRoomIfDue(
-                    req.params.roomId
-                );
-
-                if (result.ended) {
-                    emitRoomEnded(io, req.params.roomId);
-                    await deleteLiveKitRoomIfExists(req.params.roomId);
-                }
+                // Xona katalogini ham LiveKit ulanishi yakunlanganda yangilaymiz.
+                // Shunda boshqa foydalanuvchilar eshik yonidagi avatarni darhol ko'radi.
+                emitCatalogUpdated(io, req.params.roomId);
 
                 return res.json({
                     success: true,
@@ -331,6 +236,7 @@ export function createLiveRoomsController(service, io) {
                 } else {
                     emitParticipantsUpdated(io, req.params.roomId);
                 }
+                emitCatalogUpdated(io, req.params.roomId);
 
                 return res.json({
                     success: true,

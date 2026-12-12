@@ -12,6 +12,7 @@ import {
     LiveRoomInvitation
 } from "./live-rooms.model.js";
 import { PlatformRevenue } from "./platform-revenue.model.js";
+import { removeLiveKitParticipant } from "./livekit-cleanup.js";
 
 const INVITATION_EXPIRY = new Date("9999-12-31T23:59:59.999Z");
 const VIDEO_SEAT_COUNT = 6;
@@ -61,6 +62,22 @@ export function createLiveRoomsService({
         }
     }
 
+
+    async function assertAdultUser(userId) {
+        const user = await User.findById(userId).select("age isActive").lean();
+        if (!user || user.isActive === false) {
+            throw new LiveRoomError("Foydalanuvchi topilmadi.", 401, "USER_NOT_FOUND");
+        }
+        if (!Number.isFinite(Number(user.age)) || Number(user.age) < 18) {
+            throw new LiveRoomError(
+                "Live Rooms bo‘limi faqat 18 yoshdan kattalar uchun.",
+                403,
+                "LIVE_ROOMS_ADULTS_ONLY"
+            );
+        }
+        return user;
+    }
+
     async function getRoom(roomId, session = null) {
         let query = LiveRoom.findById(roomId);
         if (session) query = query.session(session);
@@ -107,8 +124,12 @@ export function createLiveRoomsService({
     }
 
     async function assertUserHasNoOtherVideo(userId, session) {
+        const permanentRoomIds = await LiveRoom.distinct("_id", { isPermanent: true });
+        if (!permanentRoomIds.length) return;
+
         let query = LiveRoomParticipant.findOne({
             userId,
+            roomId: { $in: permanentRoomIds },
             status: "active",
             isVideoParticipant: true
         }).select("_id roomId");
@@ -116,7 +137,7 @@ export function createLiveRoomsService({
 
         if (await query) {
             throw new LiveRoomError(
-                "Siz boshqa video xonada qatnashyapsiz. Avval u yerdan chiqing.",
+                "Siz boshqa Live Rooms xonasida qatnashyapsiz. Avval u yerdan chiqing.",
                 409,
                 "USER_ALREADY_IN_VIDEO_ROOM"
             );
@@ -124,27 +145,43 @@ export function createLiveRoomsService({
     }
 
     async function getNextSeat(room, session, isOwner = false) {
-        let query = LiveRoomParticipant.find({
+        // Seat reservation xona hujjatining o'zida tranzaksiya ichida yoziladi.
+        // Bir vaqtda bir nechta user kelsa, MongoDB write-conflict tranzaksiyani
+        // qayta urinadi va keyingi urinish navbatdagi bo'sh seatni tanlaydi.
+        let roomQuery = LiveRoom.findById(room._id)
+            .select("+activeVideoSeatNumbers");
+        if (session) roomQuery = roomQuery.session(session);
+        const currentRoom = await roomQuery;
+
+        if (!currentRoom) {
+            throw new LiveRoomError("Xona topilmadi.", 404, "ROOM_NOT_FOUND");
+        }
+
+        // Joylar faqat faol participant hujjatlaridan hisoblanadi;
+        // eski/kesilgan sessiondan qolgan array qiymatlari joyni band qilmaydi.
+        const occupied = new Set();
+
+        let participantQuery = LiveRoomParticipant.find({
             roomId: room._id,
             status: "active",
             isVideoParticipant: true
         }).select("seatNumber");
-        if (session) query = query.session(session);
+        if (session) participantQuery = participantQuery.session(session);
 
-        const occupied = new Set((await query).map(item => item.seatNumber));
-
-        if (isOwner) {
-            if (!occupied.has(0)) return 0;
-
-            throw new LiveRoomError(
-                "Xona egasining joyi band.",
-                409,
-                "ROOM_FULL"
-            );
+        for (const participant of await participantQuery) {
+            const seat = Number(participant.seatNumber);
+            if (Number.isInteger(seat) && seat >= 0) occupied.add(seat);
         }
 
-        for (let seat = 1; seat < room.maxVideoParticipants; seat++) {
-            if (!occupied.has(seat)) return seat;
+        const firstSeat = room.isPermanent ? 0 : (isOwner ? 0 : 1);
+
+        for (let seat = firstSeat; seat < Number(room.maxVideoParticipants); seat++) {
+            if (occupied.has(seat)) continue;
+
+            occupied.add(seat);
+            currentRoom.activeVideoSeatNumbers = [...occupied].sort((a, b) => a - b);
+            await currentRoom.save(session ? { session } : {});
+            return seat;
         }
 
         throw new LiveRoomError(
@@ -155,19 +192,21 @@ export function createLiveRoomsService({
     }
 
     async function refreshRoomStatus(roomId, session = null) {
-        let query = LiveRoomParticipant.countDocuments({
+        let query = LiveRoomParticipant.find({
             roomId,
             status: "active",
             isVideoParticipant: true
-        });
+        }).select("seatNumber");
         if (session) query = query.session(session);
 
-        const count = await query;
+        const participants = await query;
+        const seatNumbers = participants
+            .map(item => Number(item.seatNumber))
+            .filter(seat => Number.isInteger(seat) && seat >= 0);
         const room = await getRoom(roomId, session);
 
-        // Qatnashchilar chiqib ketishi xona muddatini tugatmaydi.
-        // Xona faqat server taymer muddati tugaganda yakunlanadi.
-        room.status = count >= room.maxVideoParticipants ? "full" : "active";
+        room.activeVideoSeatNumbers = [...new Set(seatNumbers)].sort((a, b) => a - b);
+        room.status = participants.length >= room.maxVideoParticipants ? "full" : "active";
         await room.save(session ? { session } : {});
         return { ended: false, participantUserIds: [] };
     }
@@ -184,6 +223,7 @@ export function createLiveRoomsService({
                 const claimedRoom = await LiveRoom.findOneAndUpdate(
                     {
                         _id: roomId,
+                        isPermanent: { $ne: true },
                         status: { $in: ["active", "full"] },
                         expiresAt: { $ne: null, $lte: now }
                     },
@@ -671,103 +711,187 @@ export function createLiveRoomsService({
         };
     }
 
-    async function listRooms({ page = 1, limit = 20, userId } = {}) {
-        const safePage = Math.max(1, Number(page) || 1);
-        const safeLimit = Math.min(50, Math.max(1, Number(limit) || 20));
+    async function releaseStaleParticipants(roomIds = []) {
+        const ids = (roomIds || []).filter(Boolean);
+        if (!ids.length) return 0;
 
-        const privateMemberships = await LiveRoomParticipant.find({
-            userId,
-            status: "active"
-        }).distinct("roomId");
+        const now = Date.now();
+        const connectedCutoff = new Date(now - 120 * 1000);
+        const pendingCutoff = new Date(now - 120 * 1000);
 
-        const privateInvitations = await LiveRoomInvitation.find({
-            inviteeId: userId,
-            status: "pending",
-            expiresAt: { $gt: new Date() }
-        }).distinct("roomId");
-
-        const privateIds = [...new Set([
-            ...privateMemberships.map(idOf),
-            ...privateInvitations.map(idOf)
-        ])];
-
-        const filter = {
+        const stale = await LiveRoomParticipant.find({
+            roomId: { $in: ids },
+            status: "active",
+            isVideoParticipant: true,
             $or: [
                 {
-                    roomMode: "open",
-                    status: { $in: ["active", "full"] }
+                    connectionStatus: "connected",
+                    $or: [
+                        { lastHeartbeatAt: { $lt: connectedCutoff } },
+                        { lastHeartbeatAt: { $exists: false }, joinedAt: { $lt: connectedCutoff } }
+                    ]
                 },
-                {
-                    roomMode: "private",
-                    _id: { $in: privateIds },
-                    status: { $in: ["active", "full"] }
-                }
+                { connectionStatus: "pending", joinedAt: { $lt: pendingCutoff } }
             ]
+        }).select("roomId userId connectionStatus").lean();
+
+        let released = 0;
+        for (const item of stale) {
+            try {
+                if (item.connectionStatus === "pending") {
+                    const result = await markConnectionFailed(item.roomId, item.userId, { forceRefund: true });
+                    if (result?.success) {
+                        released++;
+                        try { await removeLiveKitParticipant(item.roomId, item.userId); }
+                        catch (error) { console.warn("[LIVE ROOMS] LiveKit stale participant cleanup:", error.message); }
+                    }
+                    continue;
+                }
+
+                let shouldDisconnect = false;
+                const session = await mongoose.startSession();
+                try {
+                    await session.withTransaction(async () => {
+                        const participant = await LiveRoomParticipant.findOneAndUpdate(
+                            {
+                                roomId: item.roomId,
+                                userId: item.userId,
+                                status: "active",
+                                connectionStatus: "connected",
+                                $or: [
+                                    { lastHeartbeatAt: { $lt: connectedCutoff } },
+                                    { lastHeartbeatAt: { $exists: false }, joinedAt: { $lt: connectedCutoff } }
+                                ]
+                            },
+                            {
+                                $set: {
+                                    status: "left",
+                                    leftAt: new Date(),
+                                    audioEnabled: false,
+                                    videoEnabled: false
+                                }
+                            },
+                            { new: true, session }
+                        );
+
+                        if (participant) {
+                            await refreshRoomStatus(item.roomId, session);
+                            shouldDisconnect = true;
+                        }
+                    });
+                } finally {
+                    await session.endSession();
+                }
+
+                if (shouldDisconnect) {
+                    released++;
+                    try { await removeLiveKitParticipant(item.roomId, item.userId); }
+                    catch (error) { console.warn("[LIVE ROOMS] LiveKit stale participant cleanup:", error.message); }
+                }
+            } catch (error) {
+                console.warn("[LIVE ROOMS] Eskirgan qatnashchini chiqarish:", error.message);
+            }
+        }
+
+        return released;
+    }
+
+    async function listRooms({ page = 1, limit = 30, userId } = {}) {
+        await assertAdultUser(userId);
+        const safePage = Math.max(1, Number(page) || 1);
+        const safeLimit = Math.min(50, Math.max(1, Number(limit) || 30));
+        const roomIds = await LiveRoom.find({ isPermanent: true })
+            .distinct("_id");
+        const staleReleased = await releaseStaleParticipants(roomIds);
+
+        const filter = {
+            isPermanent: true,
+            status: { $in: ["active", "full"] }
         };
 
-        const [rooms, total] = await Promise.all([
+        const [rooms, total, wallet, activeMembership] = await Promise.all([
             LiveRoom.find(filter)
                 .select("-activeVideoSeatNumbers")
-                .populate("ownerId", "name username avatar")
-                .sort({ createdAt: -1 })
+                .sort({ sortOrder: 1, createdAt: 1 })
                 .skip((safePage - 1) * safeLimit)
                 .limit(safeLimit)
                 .lean(),
-            LiveRoom.countDocuments(filter)
+            LiveRoom.countDocuments(filter),
+            Wallet.findOne({ userId }).select("balance").lean(),
+            LiveRoomParticipant.findOne({
+                userId,
+                roomId: { $in: roomIds },
+                status: "active",
+                isVideoParticipant: true
+            }).select("roomId").lean()
         ]);
 
-        const roomIds = rooms.map(room => room._id);
-
-        const videoCounts = roomIds.length
+        const pageRoomIds = rooms.map(room => room._id);
+        const videoCounts = pageRoomIds.length
             ? await LiveRoomParticipant.aggregate([
                 {
                     $match: {
-                        roomId: { $in: roomIds },
+                        roomId: { $in: pageRoomIds },
                         status: "active",
                         isVideoParticipant: true
                     }
                 },
-                {
-                    $group: {
-                        _id: "$roomId",
-                        count: { $sum: 1 }
-                    }
-                }
+                { $group: { _id: "$roomId", count: { $sum: 1 } } }
             ])
             : [];
 
         const videoCountMap = new Map(
             videoCounts.map(item => [idOf(item._id), item.count])
         );
-
-        for (const room of rooms) {
-            room.activeVideoCount =
-                videoCountMap.get(idOf(room._id)) || 0;
+        const activeRoomParticipants = pageRoomIds.length
+            ? await LiveRoomParticipant.find({
+                roomId: { $in: pageRoomIds },
+                status: "active",
+                isVideoParticipant: true
+            })
+                .select("roomId userId seatNumber joinedAt")
+                .populate({
+                    path: "userId",
+                    select: "name username avatar.contentType avatar.updatedAt"
+                })
+                .sort({ roomId: 1, seatNumber: 1, joinedAt: 1 })
+                .lean()
+            : [];
+        const participantsByRoom = new Map();
+        for (const participant of activeRoomParticipants) {
+            const user = participant.userId;
+            if (!user || typeof user !== "object") continue;
+            const participantId = idOf(user._id);
+            const roomKey = idOf(participant.roomId);
+            const preview = participantsByRoom.get(roomKey) || [];
+            preview.push({
+                name: user.name || "Foydalanuvchi",
+                avatar: user.avatar?.contentType || user.avatar?.updatedAt
+                    ? `/api/users/${participantId}/avatar`
+                    : null
+            });
+            participantsByRoom.set(roomKey, preview);
         }
 
-        const openRoomIds = rooms
-            .filter(room => room.roomMode === "open")
-            .map(room => room._id);
-
-        const paidRoomIds = userId && openRoomIds.length
-            ? await LiveRoomParticipant.distinct("roomId", {
-                userId,
-                roomId: { $in: openRoomIds },
-                entryFee: { $gt: 0 },
-                debitTransactionId: { $ne: null },
-                refundedAt: null
-            })
-            : [];
-
-        const paidRoomIdSet = new Set(paidRoomIds.map(idOf));
-
         for (const room of rooms) {
-            room.hasPaid = room.roomMode === "open" &&
-                paidRoomIdSet.has(idOf(room._id));
+            const occupied = videoCountMap.get(idOf(room._id)) || 0;
+            room.activeVideoCount = occupied;
+            room.previewParticipants = participantsByRoom.get(idOf(room._id)) || [];
+            room.freeVideoSeats = Math.max(0, Number(room.maxVideoParticipants) - occupied);
+            room.status = occupied >= Number(room.maxVideoParticipants) ? "full" : "active";
+            room.entryFee = Number(room.visitorEntryFee || room.openEntryFee || 0);
+            room.isParticipant = Boolean(
+                activeMembership && idOf(activeMembership.roomId) === idOf(room._id)
+            );
+            room.isInAnotherRoom = Boolean(
+                activeMembership && idOf(activeMembership.roomId) !== idOf(room._id)
+            );
         }
 
         return {
             rooms,
+            balance: Number(wallet?.balance || 0),
+            staleReleased,
             pagination: {
                 page: safePage,
                 limit: safeLimit,
@@ -778,226 +902,169 @@ export function createLiveRoomsService({
     }
 
     async function getRoomDetails(roomId, userId) {
+        await assertAdultUser(userId);
+        await releaseStaleParticipants([roomId]);
         const room = await getRoom(roomId);
-        const myParticipant = await getActiveParticipant(roomId, userId);
-        const isOwner = idOf(room.ownerId) === idOf(userId);
 
-        const hasPaid = room.roomMode === "open" && Boolean(
-            await LiveRoomParticipant.findOne({
-                roomId,
-                userId,
-                entryFee: { $gt: 0 },
-                debitTransactionId: { $ne: null },
-                refundedAt: null
-            }).select("_id").lean()
-        );
-
-        let myInvitation = null;
-        if (room.roomMode === "private" && !myParticipant && !isOwner) {
-            myInvitation = await LiveRoomInvitation.findOne({
-                roomId,
-                inviteeId: userId,
-                $or: [
-                    { status: "accepted" },
-                    { status: "pending", expiresAt: { $gt: new Date() } }
-                ]
-            }).select("+codeHash").lean();
-
-            if (!myInvitation) {
-                throw new LiveRoomError(
-                    "Bu yopiq xona sizga tegishli emas yoki taklifnomangiz yo'q.",
-                    403,
-                    "PRIVATE_ROOM_ACCESS_DENIED"
-                );
-            }
+        if (!room.isPermanent) {
+            throw new LiveRoomError("Bu xona endi mavjud emas.", 404, "ROOM_NOT_FOUND");
         }
 
+        await refreshRoomStatus(roomId);
+        const myParticipant = await getActiveParticipant(roomId, userId);
         const participants = await LiveRoomParticipant.find({
             roomId,
-            status: "active"
+            status: "active",
+            isVideoParticipant: true
         })
             .populate("userId", "name username avatar")
             .sort({ joinedAt: 1 })
             .lean();
 
-        const invitations = isOwner && room.roomMode === "private"
-            ? await LiveRoomInvitation.find({
-                roomId,
-                status: "pending"
-            })
-                .populate("inviteeId", "name username")
-                .select("-codeHash")
-                .lean()
-            : [];
-
         return {
-            room,
+            room: await getRoom(roomId),
             participants,
-            invitations,
+            invitations: [],
             canViewLive: true,
             isParticipant: Boolean(myParticipant),
-            isInvited: Boolean(myInvitation),
-            isOwner,
-            hasPaid
+            isInvited: false,
+            isOwner: false,
+            hasPaid: false
         };
     }
 
     async function joinOpenRoom(roomId, userId) {
+        await assertAdultUser(userId);
+        await releaseStaleParticipants([roomId]);
+
         const session = await mongoose.startSession();
         let participant;
+        let charged = false;
+        let entryFee = 0;
+        let balance = 0;
 
         try {
             await session.withTransaction(async () => {
                 const room = await getRoom(roomId, session);
 
-                if (room.roomMode !== "open") {
+                if (!room.isPermanent) {
                     throw new LiveRoomError(
-                        "Bu yopiq xona. Taklif kodi orqali kiring.",
-                        403,
-                        "PRIVATE_ROOM_REQUIRES_INVITATION"
+                        "Faqat katalogdagi doimiy xonalarga kirish mumkin.",
+                        404,
+                        "ROOM_NOT_FOUND"
                     );
                 }
 
-                if (
-                    room.expiresAt &&
-                    new Date(room.expiresAt).getTime() <= Date.now()
-                ) {
-                    throw new LiveRoomError(
-                        "Xona vaqti tugagan. Boshqa faol xonani tanlang.",
-                        410,
-                        "ROOM_EXPIRED"
-                    );
+                if (room.status === "ended") {
+                    throw new LiveRoomError("Bu xona faol emas.", 410, "ROOM_NOT_ACTIVE");
                 }
-
-                const isOwner = idOf(room.ownerId) === idOf(userId);
 
                 const existing = await getActiveParticipant(roomId, userId, session);
                 if (existing) {
                     participant = existing;
+                    const currentWallet = await Wallet.findOne({ userId })
+                        .select("balance").session(session).lean();
+                    balance = Number(currentWallet?.balance || 0);
                     return;
-                }
-
-                if (
-                    room.status !== "active" &&
-                    !(isOwner && room.status === "full")
-                ) {
-                    throw new LiveRoomError(
-                        "Xona to'lgan yoki faol emas.",
-                        409,
-                        "ROOM_NOT_JOINABLE"
-                    );
                 }
 
                 await assertUserHasNoOtherVideo(userId, session);
 
-                const members = await LiveRoomParticipant.find({
+                const memberRows = await LiveRoomParticipant.find({
                     roomId,
-                    status: "active"
+                    status: "active",
+                    isVideoParticipant: true
                 }).select("userId").session(session);
+
+                if (memberRows.length >= Number(room.maxVideoParticipants)) {
+                    throw new LiveRoomError(
+                        "Bu xona to‘lgan. Bo‘sh joy ochilishini kuting.",
+                        409,
+                        "ROOM_FULL"
+                    );
+                }
 
                 await assertNotBlocked(
                     userId,
-                    members.map(item => item.userId),
+                    memberRows.map(item => item.userId),
                     session
                 );
 
-                const seatNumber = await getNextSeat(room, session, isOwner);
+                const seatNumber = await getNextSeat(room, session, false);
+                const participantId = new mongoose.Types.ObjectId();
+                const fee = Number(room.visitorEntryFee || room.openEntryFee || 0);
 
-                if (idOf(room.ownerId) === idOf(userId)) {
-                    const previousOwner = await LiveRoomParticipant.findOne({
-                        roomId,
-                        userId,
-                        role: "owner",
-                        status: { $in: ["left", "removed"] }
-                    }).sort({ updatedAt: -1 }).session(session);
+                if (![1, 2, 3].includes(fee)) {
+                    throw new LiveRoomError(
+                        "Xona tashrif narxi sozlanmagan. Administratorga murojaat qiling.",
+                        503,
+                        "ROOM_FEE_NOT_CONFIGURED"
+                    );
+                }
 
-                    if (previousOwner) {
-                        previousOwner.status = "active";
-                        previousOwner.seatNumber = seatNumber;
-                        previousOwner.isVideoParticipant = true;
-                        previousOwner.connectionStatus = "pending";
-                        previousOwner.joinedAt = new Date();
-                        previousOwner.leftAt = null;
-                        previousOwner.audioEnabled = false;
-                        previousOwner.videoEnabled = false;
-                        await previousOwner.save({ session });
-                        participant = previousOwner;
-                    } else {
-                        const participantId = new mongoose.Types.ObjectId();
-                        const [created] = await LiveRoomParticipant.create([{
-                            _id: participantId,
-                            roomId,
-                            userId,
-                            role: "owner",
-                            status: "active",
-                            seatNumber,
-                            isVideoParticipant: true,
-                            audioEnabled: false,
-                            videoEnabled: false,
-                            connectionStatus: "pending",
-                            entryFee: 0,
-                            debitTransactionId: null
-                        }], { session });
-                        participant = created;
-                    }
-                } else {
-                const previousPayment = await LiveRoomParticipant.findOne({
+                const debit = await debitWallet({
+                    userId,
+                    amount: fee,
+                    idempotencyKey: `live-room-visit:${room._id}:${participantId}`,
+                    referenceType: "live_room_visit",
+                    referenceId: room._id,
+                    description: `${room.title} xonasiga tashrif (${room.maxVideoParticipants} kishilik)`,
+                    metadata: {
+                        catalogKey: room.catalogKey,
+                        capacity: room.maxVideoParticipants,
+                        fee
+                    },
+                    session
+                });
+
+                const [created] = await LiveRoomParticipant.create([{
+                    _id: participantId,
                     roomId,
                     userId,
-                    status: { $in: ["left", "removed"] },
-                    refundedAt: null,
-                    entryFee: { $gt: 0 },
-                    debitTransactionId: { $ne: null }
-                }).sort({ updatedAt: -1 }).session(session);
+                    role: "speaker",
+                    status: "active",
+                    seatNumber,
+                    isVideoParticipant: true,
+                    audioEnabled: false,
+                    videoEnabled: false,
+                    connectionStatus: "pending",
+                    joinedAt: new Date(),
+                    lastHeartbeatAt: new Date(),
+                    entryFee: fee,
+                    debitTransactionId: debit._id
+                }], { session });
 
-                if (previousPayment) {
-                    previousPayment.status = "active";
-                    previousPayment.seatNumber = seatNumber;
-                    previousPayment.isVideoParticipant = true;
-                    previousPayment.connectionStatus = "pending";
-                    previousPayment.joinedAt = new Date();
-                    previousPayment.leftAt = null;
-                    previousPayment.audioEnabled = false;
-                    previousPayment.videoEnabled = false;
-                    await previousPayment.save({ session });
-                    participant = previousPayment;
-                } else {
-                    const participantId = new mongoose.Types.ObjectId();
-                    const fee = room.openEntryFee;
+                const [revenueEntry] = await PlatformRevenue.create([{
+                    type: "credit",
+                    amount: fee,
+                    idempotencyKey: `live-room-platform-visit:${participantId}`,
+                    roomId: room._id,
+                    participantId,
+                    ownerId: null,
+                    guestId: userId,
+                    description: "Doimiy Live Rooms tashrif to‘lovi",
+                    metadata: {
+                        catalogKey: room.catalogKey,
+                        roomTitle: room.title,
+                        capacity: room.maxVideoParticipants,
+                        entryFee: fee
+                    }
+                }], { session });
 
-                    const debit = await debitWallet({
-                        userId,
-                        amount: fee,
-                        idempotencyKey: "live-room-entry:" + participantId,
-                        referenceType: "live_room_entry",
-                        referenceId: room._id,
-                        description: String(room.roomTypeName || room.title) + " ochiq xona kirish haqi",
-                        session
-                    });
+                created.platformRevenueAmount = fee;
+                created.platformRevenueEntryId = revenueEntry._id;
+                await created.save({ session });
 
-                    const [created] = await LiveRoomParticipant.create([{
-                        _id: participantId,
-                        roomId,
-                        userId,
-                        role: "speaker",
-                        status: "active",
-                        seatNumber,
-                        isVideoParticipant: true,
-                        connectionStatus: "pending",
-                        entryFee: fee,
-                        debitTransactionId: debit._id
-                    }], { session });
-
-                    participant = created;
-                }
-                }
-
+                participant = created;
+                charged = true;
+                entryFee = fee;
                 await refreshRoomStatus(roomId, session);
+                balance = Number(debit.balanceAfter);
             });
         } catch (error) {
             if (isDuplicateError(error)) {
                 throw new LiveRoomError(
-                    "Siz boshqa video xonada qatnashyapsiz yoki xona joyi band.",
+                    "Xona joyi band bo‘lib qoldi yoki siz boshqa video xonaga ulandingiz. Qayta urinib ko‘ring.",
                     409,
                     "PARTICIPANT_CONFLICT"
                 );
@@ -1007,14 +1074,17 @@ export function createLiveRoomsService({
             await session.endSession();
         }
 
-        const wallet = await Wallet.findOne({ userId })
-            .select("balance")
-            .lean();
+        if (!Number.isFinite(balance)) {
+            const wallet = await Wallet.findOne({ userId }).select("balance").lean();
+            balance = Number(wallet?.balance || 0);
+        }
 
         return {
             status: "joined",
             participant,
-            balance: wallet?.balance ?? 0
+            balance,
+            charged,
+            entryFee
         };
     }
 
@@ -1223,6 +1293,7 @@ export function createLiveRoomsService({
                 }
 
                 participant.connectionStatus = "connected";
+                participant.lastHeartbeatAt = new Date();
 
                 const room = await getRoom(roomId, session);
                 const isOwner = idOf(room.ownerId) === idOf(userId);
@@ -1257,6 +1328,7 @@ export function createLiveRoomsService({
 
                 // Ochiq xona mehmonining to'lovi faqat bir marta taqsimlanadi.
                 if (
+                    !room.isPermanent &&
                     room.roomMode === "open" &&
                     !isOwner &&
                     Number(participant.entryFee) > 0 &&
@@ -1319,7 +1391,7 @@ export function createLiveRoomsService({
         };
     }
 
-    async function markConnectionFailed(roomId, userId) {
+    async function markConnectionFailed(roomId, userId, options = {}) {
         const session = await mongoose.startSession();
         let refunded = false;
         let ended = false;
@@ -1337,6 +1409,7 @@ export function createLiveRoomsService({
 
                 const gracePeriod = 2 * 60 * 1000;
                 if (
+                    !options.forceRefund &&
                     Date.now() - new Date(participant.joinedAt).getTime()
                     > gracePeriod
                 ) {
@@ -1388,6 +1461,21 @@ export function createLiveRoomsService({
                     });
 
                     refunded = true;
+
+                    if (room.isPermanent && participant.platformRevenueEntryId) {
+                        await PlatformRevenue.create([{
+                            type: "reversal",
+                            amount: participant.entryFee,
+                            idempotencyKey: "live-room-platform-visit-refund:" + participant._id,
+                            roomId: room._id,
+                            participantId: participant._id,
+                            ownerId: null,
+                            guestId: userId,
+                            originalEntryId: participant.platformRevenueEntryId,
+                            description: "Live Rooms video ulanishi muvaffaqiyatsiz bo‘lgani uchun daromad qaytarildi",
+                            metadata: { refund: true }
+                        }], { session });
+                    }
                 }
 
                 participant.connectionStatus = "failed";
@@ -1445,7 +1533,11 @@ export function createLiveRoomsService({
     }
 
     async function getLiveKitParticipant(roomId, userId) {
+        await assertAdultUser(userId);
         const room = await getRoom(roomId);
+        if (!room.isPermanent) {
+            throw new LiveRoomError("Bu xona endi mavjud emas.", 404, "ROOM_NOT_FOUND");
+        }
         if (!["active", "full"].includes(room.status)) {
             throw new LiveRoomError("Bu xona faol emas.", 410, "ROOM_ENDED");
         }
@@ -1475,15 +1567,12 @@ export function createLiveRoomsService({
     }
 
     return {
-        getCatalog,
-        searchInviteCandidates,
-        purchaseRoom,
         listRooms,
         getRoomDetails,
+        releaseStaleParticipants,
         expireRoomIfDue,
         getLiveKitParticipant,
         joinRoom,
-        joinPrivateRoom,
         leaveRoom,
         markConnectionReady,
         markConnectionFailed

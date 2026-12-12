@@ -3,9 +3,9 @@ import mongoose from "mongoose";
 const { Schema } = mongoose;
 
 export const DEFAULT_ROOM_TYPES = [
-    { code: "lyuks_2", name: "Lyuks", capacity: 2, openEntryFee: 4, privateRoomFee: 1, durationMinutes: 60, sortOrder: 1 },
-    { code: "komfort_4", name: "Komfort", capacity: 4, openEntryFee: 3, privateRoomFee: 1, durationMinutes: 60, sortOrder: 2 },
-    { code: "start_6", name: "Start", capacity: 6, openEntryFee: 2, privateRoomFee: 1, durationMinutes: 60, sortOrder: 3 }
+    { code: "two_person", name: "2 kishilik", capacity: 2, openEntryFee: 3, privateRoomFee: 3, durationMinutes: 60, sortOrder: 1 },
+    { code: "four_person", name: "4 kishilik", capacity: 4, openEntryFee: 2, privateRoomFee: 2, durationMinutes: 60, sortOrder: 2 },
+    { code: "six_person", name: "6 kishilik", capacity: 6, openEntryFee: 1, privateRoomFee: 1, durationMinutes: 60, sortOrder: 3 }
 ];
 
 const roomTypeSchema = new Schema({

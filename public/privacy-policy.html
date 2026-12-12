@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Sovchilar ilovasining maxfiylik siyosati">
+  <title>Maxfiylik siyosati — Sovchilar</title>
+  <link rel="stylesheet" href="./style.css">
+  <style>
+    body{min-height:100vh;margin:0;background:#f7f5fb;color:#302747;font:16px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif}.policy-wrap{width:min(900px,calc(100% - 32px));margin:32px auto 60px}.policy-card{padding:clamp(22px,5vw,52px);background:#fff;border:1px solid #e9e4f0;border-radius:24px;box-shadow:0 18px 50px rgba(48,35,78,.08)}.policy-top{display:flex;align-items:center;gap:14px;margin-bottom:26px}.policy-top img{width:54px;height:54px;border-radius:16px}.policy-top strong{font-size:20px}.policy-top span{display:block;color:#80768f;font-size:12px}.policy-card h1{margin:0 0 8px;font-size:clamp(27px,5vw,38px);line-height:1.2}.policy-date{margin:0 0 28px;color:#817991;font-size:13px}.policy-card h2{margin:28px 0 8px;font-size:19px}.policy-card p,.policy-card li{color:#554d66}.policy-card a{color:#7159b4}.policy-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}.policy-actions a{padding:10px 15px;background:#f3effb;border-radius:12px;text-decoration:none;font-weight:700}.contact-missing{padding:14px;background:#fff7e8;border-radius:12px}
+  
+body{background:#efedf2;font:14px/1.72 Georgia,"Times New Roman",serif}.policy-wrap{width:min(820px,calc(100% - 28px));margin:26px auto 48px}.policy-card{border-radius:5px;box-shadow:0 8px 24px rgba(48,35,78,.07)}.policy-card p,.policy-card li{font-family:Georgia,"Times New Roman",serif;font-size:14px;font-style:italic;line-height:1.72}.policy-card h1,.policy-card h2,.policy-top strong{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-style:normal}.policy-date,.policy-top span{font-size:12px}.policy-actions a{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-style:normal}@media print{body{background:#fff}.policy-wrap{width:auto;margin:0}.policy-card{border:0;box-shadow:none;padding:12mm}.policy-actions{display:none}}
+
+</style>
+</head>
+<body><main class="policy-wrap"><article class="policy-card">
+  <div class="policy-top"><img src="./assets/sovchilar-app-icon.png" alt=""><div><strong>Sovchilar</strong><span>Maxfiylik va ma’lumotlar</span></div></div>
+  <h1>Maxfiylik siyosati</h1><p class="policy-date">Kuchga kirgan sana: 12-dekabr 2026-yil · Oxirgi yangilanish: 12-dekabr 2026-yil</p>
+  <p>Ushbu siyosat Sovchilar mobil ilovasi va veb-sahifalarida shaxsiy ma’lumotlar qanday ishlatilishini tushuntiradi. Ilova 18 yosh va undan katta foydalanuvchilar uchun mo‘ljallangan.</p>
+  <h2>Qaysi ma’lumotlar ishlanadi</h2>
+  <ul>
+    <li><b>Akkaunt:</b> login, parolning bcrypt xeshi, ism va Telegram akkaunt identifikatori (ro‘yxatdan o‘tishni tasdiqlash uchun).</li>
+    <li><b>Profil:</b> yosh, jins, viloyat, tuman/shahar, oilaviy holat, farzandlar soni, o‘zingiz haqingizdagi matn, qiziqishlar, tillar, tanishuv maqsadi va profil rasmi.</li>
+    <li><b>Muloqot:</b> yuborgan va qabul qilgan xabarlar, xabarga biriktirilgan rasmlar, suhbat va o‘qilganlik ma’lumotlari. Push xabarida yuboruvchining ismi va xabar matni ko‘rsatilishi mumkin.</li>
+    <li><b>Video:</b> Face-to-Chat videosi Cloudflare R2’da vaqtincha saqlanadi; suhbat holati va video kalitlari MongoDB’da turadi. Jonli video qo‘ng‘iroqlar LiveKit orqali uzatiladi; ilova kodida qo‘ng‘iroq videosini yozib olish aniqlanmadi.</li>
+    <li><b>Qurilma va sessiya:</b> sessiya identifikatori, qurilma nomi/turi, user-agent, oxirgi faollik va xesh ko‘rinishidagi ishonchli qurilma tokeni. Server ilova bazasida IP manzilni foydalanuvchi profili sifatida saqlamaydi; hosting infratuzilmasining texnik loglari alohida bo‘lishi mumkin.</li>
+    <li><b>Ilova faoliyati va virtual balans:</b> bloklash/shikoyat yozuvlari, jonli xona qatnashuvi, virtual diamond balansi va unga oid ilova tranzaksiyalari.</li>
+  </ul>
+  <p>Profil hududi foydalanuvchi tomonidan kiritiladi; kodda GPS yoki aniq joylashuv ruxsati ishlatilgani topilmadi. Firebase Authentication yoki Firestore ishlatilmaydi. Firebase Admin faqat Firebase Cloud Messaging (FCM) push xabarlari uchun ishlatiladi.</p>
+  <h2>Foydalanish maqsadi</h2><p>Ma’lumotlar akkaunt yaratish va himoyalash, profilni ko‘rsatish, mos foydalanuvchilarni topish, xabar va qo‘ng‘iroqlarni yetkazish, push bildirishnomalari, qurilmalarni boshqarish, balans/virtual xona funksiyalari va suiiste’molga qarshi moderatsiya uchun ishlatiladi.</p>
+  <h2>Saqlash va xizmat ko‘rsatuvchilar</h2><p>Asosiy akkaunt, profil, suhbat, sessiya va virtual balans ma’lumotlari Mongoose orqali MongoDB’da saqlanadi. Loyiha Cloudflare R2 bilan S3-mos API orqali Face-to-Chat videolarini saqlaydi, LiveKit jonli video/audio sessiyalarini uzatadi, Firebase Cloud Messaging push yetkazadi, Telegram bot ro‘yxatdan o‘tish va ayrim xona takliflarini yetkazishda qatnashadi. Deploy konfiguratsiyasida Vercel ishlatilishi ko‘zda tutilgan. MongoDB hosting provayderi, R2/LiveKit/Telegram/FCM/Vercel’ning mintaqasi va alohida saqlash muddati deploy тохирламаларига боғлиқ.</p>
+  <p>Ilova bu xizmatlarga faqat zarur vazifalar uchun ma’lumot yuboradi. FCM push xabariga xabar matni va yuboruvchi ismi tushishi mumkin. Xabarlar va profillar reklama maqsadida ishlatilishi kodda ko‘rinmadi.</p>
+  <h2>Saqlash muddati va o‘chirish</h2><p>Profil va suhbat ma’lumotlari akkaunt faol bo‘lganida saqlanadi. Faol sessiya muddati tugagach server uni rad qiladi va kunlik tozalashda yozuvi o‘chadi; bekor qilingan qurilma yozuvlari 30 kundan keyin tozalanadi. Foydalanuvchi akkauntni o‘chirishni tasdiqlasa, profil, rasm, push tokenlari, qurilma va sessiyalar, blok/shikoyat yozuvlari, uning yuborgan xabarlari, wallet yozuvlari hamda Face-to-Chat fayllari o‘chiriladi. Boshqa foydalanuvchi yuborgan xabarlar suhbatdosh ma’lumotini yo‘qotmaslik uchun qoladi. Jonli xona tarixidagi foydalanuvchi identifikatori shaxssiz ID bilan almashtiriladi; umumiy moliyaviy jamlanmalar saqlanadi.</p>
+  <p>O‘chirish holatini tekshirish uchun akkaunt bilan bog‘lanmagan, xesh qilingan tasodifiy so‘rov tokeni ko‘pi bilan 30 kun saqlanadi va keyin TTL tozalash bilan o‘chadi. Tozalash muvaffaqiyatsiz bo‘lsa akkaunt bloklangan holatda qoladi va shu login/parol bilan qayta urinib ko‘rish mumkin. Hosting provayderlarining zaxira nusxalari va loglarini o‘chirish muddati ularning sozlamalariga bog‘liq.</p>
+  <h2>Himoya va foydalanuvchi huquqlari</h2><p>Parollar ochiq matnda saqlanmaydi; bcrypt xeshi ishlatiladi. Sessiyalar serverda tekshiriladi va qurilma bekor qilinganda token keyingi API so‘rovlarida rad qilinadi. Ishlab chiqarish muhitida auth cookie Secure/HttpOnly parametrlaridan foydalanadi. Bu choralar mutlaq xavfsizlik kafolati bermaydi; MongoDB va boshqa provayderlarda saqlashdagi shифрлаш deploy sozlamalariga bog‘liq.</p>
+  <p>Foydalanuvchi profilini yangilashi, qurilma sessiyalarini bekor qilishi, akkauntini o‘chirishi yoki maxfiylikka oid so‘rov yuborishi mumkin. Ilova ichida Sozlamalar → Akkauntni o‘chirish; tashqi sahifa: <a href="delete-account.html">/delete-account</a>.</p>
+  <h2 id="contact">Aloqa</h2><p id="contactInfo" class="contact-missing">Maxfiylik bo‘yicha: <a href="mailto:asqarovshamsiddin455@gamil.com">asqarovshamsiddin455@gamil.com</a></p>
+  <div class="policy-actions"><a href="terms.html">Foydalanish shartlari</a><a href="delete-account.html">Akkauntni o‘chirish</a><a href="index.html">Ilovaga qaytish</a></div>
+</article></main>
+
+</body></html>

@@ -2087,3 +2087,408 @@
         border-radius: 12px !important;
     }
 }
+
+/* =========================================================
+   PERMANENT LIVE ROOM CATALOG — DOOR EXPERIENCE
+   ========================================================= */
+.lr-fixed-catalog-page {
+    --lr-accent: #7556c9;
+    --lr-accent-deep: #503b91;
+    --lr-gold: #d7a54c;
+    padding-bottom: 54px;
+}
+
+.lr-fixed-hero {
+    min-height: 270px;
+    margin-bottom: 38px;
+    padding: 34px 40px;
+    border: 1px solid rgba(134,105,190,.18);
+    border-radius: 25px;
+    background:
+        radial-gradient(circle at 78% 46%, rgba(219,173,91,.19), transparent 29%),
+        radial-gradient(circle at 68% 95%, rgba(113,80,177,.2), transparent 37%),
+        linear-gradient(112deg, #221a35 0%, #32234c 48%, #19283a 100%);
+    box-shadow: 0 18px 48px rgba(43,29,74,.16);
+}
+
+.lr-fixed-hero .lr-hero-content { max-width: 690px; }
+.lr-fixed-hero .lr-eyebrow { color: #e7c98b !important; }
+.lr-fixed-hero h2 { color: #fff !important; }
+.lr-fixed-hero p { color: rgba(255,255,255,.78) !important; max-width: 560px; }
+.lr-hero-facts { display:flex; flex-wrap:wrap; gap:9px; margin-top:20px; }
+.lr-hero-facts span {
+    display:inline-flex; align-items:center; gap:7px; padding:8px 11px;
+    color:#f1eaff; border:1px solid rgba(255,255,255,.16); border-radius:999px;
+    background:rgba(255,255,255,.075); font-size:11px; font-weight:700;
+}
+.lr-hero-facts i { color:#edc779; }
+.lr-hero-door {
+    position:relative; width:220px; height:220px; flex:0 0 220px;
+    display:grid; place-items:center; perspective:900px;
+}
+.lr-hero-door-glow {
+    position:absolute; inset:22px; border-radius:50%;
+    background:radial-gradient(circle,rgba(247,195,101,.28),transparent 68%);
+    filter:blur(8px);
+}
+.lr-hero-door-image {
+    position:relative; z-index:1; width:100%; height:100%; object-fit:contain;
+    filter:drop-shadow(0 16px 21px rgba(0,0,0,.34));
+    animation:lrHeroDoorFloat 5s ease-in-out infinite;
+}
+@keyframes lrHeroDoorFloat { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-7px)} }
+
+.lr-fixed-catalog-page .lr-room-search {
+    border-color:#e6e0ee; background:#fff; color:#382d4d;
+}
+.lr-room-groups { display:flex; flex-direction:column; gap:34px; }
+.lr-room-group-heading {
+    display:flex; align-items:flex-end; justify-content:space-between; gap:14px; margin:0 0 16px;
+}
+.lr-room-group-heading h3 { margin:5px 0 0; color:#35284c; font-size:20px; font-weight:850; }
+.lr-room-group-heading p { margin:4px 0 0; color:#9289a2; font-size:12px; }
+.lr-room-group-heading .lr-eyebrow { color:#7d66b1 !important; }
+.lr-room-group-count {
+    flex:0 0 auto; padding:7px 11px; border:1px solid #e9e3f1; border-radius:999px;
+    color:#75698c; background:#fff; font-size:11px; font-weight:750;
+}
+.lr-room-group-grid {
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px;
+}
+.lr-fixed-room-card {
+    min-width:0; overflow:hidden; border:1px solid #e9e2f0; border-radius:20px;
+    background:linear-gradient(180deg,#fff 0%,#fbf9fe 100%);
+    box-shadow:0 8px 25px rgba(59,41,91,.07);
+    transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;
+}
+.lr-fixed-room-card:hover {
+    transform:translateY(-3px); border-color:#d2c3e7;
+    box-shadow:0 16px 35px rgba(74,51,117,.13);
+}
+.lr-room-door-stage {
+    position:relative; display:grid; place-items:center; min-height:182px; overflow:hidden;
+    perspective:1000px; isolation:isolate;
+    background:
+        radial-gradient(ellipse at 50% 100%,rgba(246,206,132,.26),transparent 48%),
+        linear-gradient(145deg,#302345,#1e1a2e 60%,#192536);
+}
+.lr-room-door-stage::before {
+    position:absolute; content:""; inset:0; z-index:0;
+    background:repeating-linear-gradient(90deg,transparent 0 34px,rgba(255,255,255,.018) 35px 36px);
+}
+.lr-door-warm-light {
+    position:absolute; z-index:0; inset:16% 16% 0;
+    background:radial-gradient(ellipse at 50% 85%,rgba(255,205,116,.38),transparent 65%);
+    opacity:.35; transition:opacity .65s ease,transform .65s ease;
+}
+.lr-door-frame {
+    position:relative; z-index:1; width:160px; height:166px;
+    transform-style:preserve-3d; filter:drop-shadow(0 12px 12px rgba(0,0,0,.3));
+}
+.lr-door-panel {
+    position:absolute; top:0; width:50%; height:100%;
+    background-repeat:no-repeat; background-size:200% 100%;
+    transform-style:preserve-3d; backface-visibility:hidden;
+    transition:transform .78s cubic-bezier(.22,.76,.2,1);
+    will-change:transform;
+}
+.lr-door-left { left:0; transform-origin:left center; background-position:left center; }
+.lr-door-right { right:0; transform-origin:right center; background-position:right center; }
+.lr-fixed-room-card.is-opening .lr-door-left { transform:rotateY(-108deg); }
+.lr-fixed-room-card.is-opening .lr-door-right { transform:rotateY(108deg); }
+.lr-fixed-room-card.is-opening .lr-door-warm-light { opacity:1; transform:scale(1.2); }
+.lr-room-capacity-pill,.lr-door-status {
+    position:absolute; z-index:3; top:12px; display:inline-flex; align-items:center; gap:6px;
+    padding:7px 9px; border:1px solid rgba(255,255,255,.17); border-radius:999px;
+    color:#fff; background:rgba(25,19,40,.72); backdrop-filter:blur(7px);
+    font-size:9px; font-weight:800; letter-spacing:.35px;
+}
+.lr-room-capacity-pill { left:12px; }
+.lr-room-capacity-pill i { color:#f2cb7c; }
+.lr-door-status { right:12px; color:#8ff0d0; }
+.lr-door-status.is-full { color:#ffb0b4; background:rgba(83,28,45,.8); }
+.lr-door-status.is-other { color:#ffdc9a; background:rgba(83,57,28,.82); }
+.lr-fixed-room-card.is-full .lr-room-door-stage { filter:saturate(.63); }
+.lr-fixed-card-body { padding:15px 15px 16px; }
+.lr-fixed-card-title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+.lr-fixed-card-title-row h3 { margin:0; color:#382c50; font-size:16px; font-weight:850; line-height:1.25; }
+.lr-fixed-card-title-row small { display:block; margin-top:4px; color:#a49bb2; font-size:9px; font-weight:750; letter-spacing:.9px; }
+.lr-fixed-room-fee {
+    display:inline-flex; align-items:center; gap:5px; flex:0 0 auto; padding:6px 8px;
+    border:1px solid #f0e1bc; border-radius:9px; color:#996e1e; background:#fff8e9;
+    font-size:12px; font-weight:850;
+}
+.lr-fixed-room-fee i { color:#dba940; }
+.lr-fixed-card-body .lr-room-description {
+    min-height:38px; margin:11px 0 12px; color:#8d849c; font-size:11px; line-height:1.5;
+}
+.lr-fixed-room-stats { display:flex; justify-content:space-between; gap:7px; margin-bottom:13px; }
+.lr-fixed-room-stats span { color:#837a91; font-size:10px; font-weight:700; }
+.lr-fixed-room-stats i { margin-right:4px; color:#9b8ab8; }
+.lr-fixed-room-stats .has-free,.lr-fixed-room-stats .has-free i { color:#268c70; }
+.lr-fixed-room-stats .no-free,.lr-fixed-room-stats .no-free i { color:#d05c72; }
+.lr-visit-btn { width:100%; min-height:43px; display:flex; flex-wrap:wrap; gap:7px; padding:8px 10px; font-size:11px; }
+.lr-visit-btn span { margin-left:auto; color:rgba(255,255,255,.83); font-size:9px; }
+.lr-fixed-room-card.is-full .lr-visit-btn { background:#9b94a8 !important; border-color:#9b94a8 !important; box-shadow:none; }
+.lr-fixed-room-card.is-opening { border-color:#b9a4de; box-shadow:0 0 0 3px rgba(127,95,183,.1),0 18px 35px rgba(74,51,117,.15); }
+.lr-fixed-empty { margin-top:10px; }
+
+.lr-fixed-detail-card { border-radius:21px; }
+.lr-fixed-detail-card .lr-detail-top h2 { margin-top:10px; }
+.lr-fixed-detail-card .lr-detail-actions { margin-top:20px; }
+.lr-fixed-detail-card .lr-seat-grid { margin-top:13px; }
+.lr-fixed-detail-card .lr-seat { min-height:210px; }
+.lr-fixed-detail-card .lr-seat-avatar-fallback,.lr-fixed-detail-card .lr-empty-seat-icon {
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-60%);
+    width:62px; height:62px; display:grid; place-items:center; border-radius:50%;
+    color:#d9c9f4; background:linear-gradient(135deg,#7862a8,#3e315b); font-size:23px;
+}
+.lr-fixed-detail-card .lr-seat-avatar { top:50%; left:50%; transform:translate(-50%,-60%); }
+.lr-fixed-detail-card .lr-seat-video { z-index:1; }
+.lr-fixed-detail-card .lr-seat-label { z-index:3; }
+.lr-fixed-detail-card .lr-access-pending { color:#776d88; }
+
+@media (max-width:1100px) {
+    .lr-room-group-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width:760px) {
+    .lr-page.lr-fixed-catalog-page { padding:16px 14px 38px; }
+    .lr-fixed-hero { min-height:225px; padding:25px 22px; }
+    .lr-hero-door { width:150px; height:150px; flex-basis:150px; }
+    .lr-hero-facts span { font-size:9px; padding:7px 9px; }
+    .lr-room-group-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .lr-room-door-stage { min-height:158px; }
+    .lr-door-frame { width:138px; height:145px; }
+    .lr-fixed-card-body { padding:12px; }
+    .lr-fixed-card-title-row h3 { font-size:14px; }
+    .lr-fixed-room-stats { flex-direction:column; }
+}
+@media (max-width:480px) {
+    .lr-fixed-hero { min-height:0; padding:22px 18px; }
+    .lr-fixed-hero h2 { font-size:25px; }
+    .lr-hero-door { width:105px; height:120px; flex-basis:105px; }
+    .lr-room-group-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+    .lr-room-door-stage { min-height:133px; }
+    .lr-door-frame { width:118px; height:125px; }
+    .lr-room-capacity-pill,.lr-door-status { top:7px; padding:6px 7px; font-size:8px; }
+    .lr-room-capacity-pill { left:7px; }
+    .lr-door-status { right:7px; }
+    .lr-fixed-card-body { padding:10px; }
+    .lr-fixed-card-title-row h3 { font-size:12px; }
+    .lr-fixed-card-title-row small { font-size:8px; }
+    .lr-fixed-card-body .lr-room-description { min-height:48px; font-size:10px; }
+    .lr-fixed-room-fee { padding:5px 6px; font-size:10px; }
+    .lr-visit-btn { min-height:40px; padding:7px 6px; font-size:10px; }
+    .lr-visit-btn span { width:100%; margin-left:0; }
+}
+@media (prefers-reduced-motion:reduce) {
+    .lr-hero-door-image { animation:none; }
+    .lr-door-panel { transition:none; }
+}
+
+/* Sidebar Live Rooms button */
+.lr-sidebar-nav {
+    position:relative;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    width:calc(100% - 26px);
+    min-height:48px;
+    margin:12px 13px 11px;
+    padding:9px 13px;
+    overflow:hidden;
+    color:#fff !important;
+    background:linear-gradient(110deg,#392a5b,#59428d 58%,#7654b0) !important;
+    border:1px solid rgba(201,180,246,.38) !important;
+    border-radius:14px !important;
+    box-shadow:0 7px 18px rgba(74,51,117,.2);
+    text-align:left;
+    font-size:13px;
+    font-weight:800;
+    cursor:pointer;
+    transition:transform .18s ease,box-shadow .18s ease,filter .18s ease;
+}
+.lr-sidebar-nav:hover,.lr-sidebar-nav.is-active {
+    color:#fff !important;
+    background:linear-gradient(110deg,#46336e,#654ba0 58%,#8863c2) !important;
+    box-shadow:0 9px 23px rgba(74,51,117,.28);
+    transform:translateY(-1px);
+}
+.lr-sidebar-nav:focus-visible { outline:3px solid rgba(157,126,226,.34); outline-offset:2px; }
+.lr-sidebar-nav > i {
+    color:#f5d38a;
+    font-size:16px;
+    animation:lrAntennaBlink 1.55s ease-in-out infinite;
+}
+.lr-nav-badge {
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    margin-left:auto;
+    padding:5px 8px;
+    color:#d8ffef !important;
+    background:rgba(15,25,34,.28) !important;
+    border:1px solid rgba(190,255,228,.2);
+    border-radius:999px !important;
+    font-size:9px;
+    font-weight:900;
+    letter-spacing:.65px;
+}
+.lr-live-indicator {
+    width:7px;
+    height:7px;
+    flex:0 0 7px;
+    background:#58f0ad;
+    border-radius:50%;
+    box-shadow:0 0 0 0 rgba(88,240,173,.65);
+    animation:lrLivePulse 1.5s ease-out infinite;
+}
+@keyframes lrAntennaBlink {
+    0%,100% { opacity:.68; filter:drop-shadow(0 0 1px rgba(245,211,138,.25)); }
+    50% { opacity:1; filter:drop-shadow(0 0 7px rgba(245,211,138,.95)); }
+}
+@keyframes lrLivePulse {
+    0% { box-shadow:0 0 0 0 rgba(88,240,173,.65); }
+    75%,100% { box-shadow:0 0 0 7px rgba(88,240,173,0); }
+}
+
+/* Keep room names readable and show current occupants beside the door. */
+.lr-fixed-card-title-row > div { min-width:0; flex:1 1 auto; }
+.lr-fixed-card-title-row h3 {
+    display:-webkit-box;
+    overflow:hidden;
+    overflow-wrap:anywhere;
+    -webkit-box-orient:vertical;
+    -webkit-line-clamp:2;
+}
+.lr-fixed-card-body .lr-room-description {
+    display:-webkit-box;
+    overflow:hidden;
+    -webkit-box-orient:vertical;
+    -webkit-line-clamp:2;
+}
+.lr-fixed-room-stats { flex-wrap:wrap; align-items:center; }
+.lr-room-door-stage { min-height:182px; }
+.lr-door-frame { width:148px; }
+.lr-door-occupants {
+    position:absolute;
+    z-index:4;
+    top:50%;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    max-height:calc(100% - 48px);
+    transform:translateY(-50%);
+}
+.lr-door-occupants-left { left:max(8px,calc(50% - 120px)); }
+.lr-door-occupants-right { right:max(8px,calc(50% - 120px)); }
+.lr-door-avatar {
+    display:grid;
+    place-items:center;
+    width:35px;
+    height:35px;
+    flex:0 0 35px;
+    overflow:hidden;
+    color:#fff;
+    background:linear-gradient(145deg,#9276d0,#503a83);
+    border:2px solid rgba(255,255,255,.94);
+    border-radius:50%;
+    box-shadow:0 3px 10px rgba(0,0,0,.3);
+    object-fit:cover;
+}
+.lr-door-avatar-fallback { font-size:13px; }
+.lr-fixed-room-card.is-full .lr-door-avatar { border-color:#ffc1c8; }
+
+@media (max-width:480px) {
+    .lr-room-group-grid { grid-template-columns:minmax(0,1fr); }
+    .lr-room-door-stage { min-height:154px; }
+    .lr-door-frame { width:124px; height:130px; }
+    .lr-door-avatar { width:32px; height:32px; flex-basis:32px; }
+    .lr-door-occupants { gap:4px; }
+    .lr-fixed-card-title-row h3 { font-size:14px; }
+    .lr-fixed-card-body .lr-room-description { min-height:34px; }
+    .lr-fixed-room-stats { flex-direction:row; }
+}
+@media (prefers-reduced-motion:reduce) {
+    .lr-sidebar-nav > i,.lr-live-indicator { animation:none; }
+}
+
+/* Every permanent room gets its own door finish and carved motif. */
+.lr-room-door-stage[class*="lr-door-theme-"] {
+    --door-light:#9a6842;
+    --door-dark:#392218;
+    --door-trim:#dbb66c;
+    --door-inlay:rgba(255,225,157,.72);
+    --door-knob:#ffdd8b;
+    --door-grain:repeating-linear-gradient(90deg,transparent 0 16px,rgba(255,255,255,.055) 17px 18px,rgba(0,0,0,.08) 19px 22px);
+    --door-ornament:linear-gradient(135deg,transparent 46%,rgba(255,232,180,.22) 49%,transparent 52%);
+    background:
+        radial-gradient(ellipse at 50% 85%,color-mix(in srgb,var(--door-light) 45%,transparent),transparent 58%),
+        linear-gradient(145deg,#262033,#151923 72%);
+}
+.lr-room-door-stage[class*="lr-door-theme-"] .lr-door-warm-light {
+    background:radial-gradient(ellipse at 50% 85%,color-mix(in srgb,var(--door-light) 65%,transparent),transparent 68%);
+}
+.lr-room-door-stage[class*="lr-door-theme-"] .lr-door-frame {
+    box-sizing:border-box;
+    width:148px;
+    height:166px;
+    padding:7px 6px 8px;
+    background:linear-gradient(135deg,var(--door-trim),var(--door-dark) 35%,var(--door-trim));
+    border:2px solid color-mix(in srgb,var(--door-trim) 85%,white);
+    border-radius:52px 52px 4px 4px;
+    box-shadow:inset 0 0 0 2px rgba(0,0,0,.42),0 0 0 3px rgba(255,255,255,.06),0 15px 22px rgba(0,0,0,.42);
+}
+.lr-room-door-stage[class*="lr-door-theme-"] .lr-door-panel {
+    top:7px;
+    bottom:8px;
+    width:calc(50% - 6px);
+    height:auto;
+    background-color:var(--door-dark);
+    background-image:
+        linear-gradient(90deg,rgba(0,0,0,.42),transparent 24%,rgba(255,255,255,.08) 48%,transparent 72%,rgba(0,0,0,.25)),
+        var(--door-grain),
+        linear-gradient(145deg,var(--door-light),var(--door-dark));
+    background-size:100% 100%;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.19),inset 0 0 14px rgba(0,0,0,.25);
+}
+.lr-room-door-stage[class*="lr-door-theme-"] .lr-door-left { left:6px; border-radius:38px 0 2px 2px; }
+.lr-room-door-stage[class*="lr-door-theme-"] .lr-door-right { right:6px; border-radius:0 38px 2px 2px; }
+.lr-room-door-stage[class*="lr-door-theme-"] .lr-door-panel::before {
+    position:absolute;
+    content:"";
+    inset:13px 7px 26px;
+    background-image:var(--door-ornament);
+    border:1px solid var(--door-inlay);
+    border-radius:inherit;
+    box-shadow:inset 0 0 0 3px rgba(0,0,0,.16),0 0 8px rgba(0,0,0,.16);
+}
+.lr-room-door-stage[class*="lr-door-theme-"] .lr-door-panel::after {
+    position:absolute;
+    top:55%;
+    width:7px;
+    height:7px;
+    content:"";
+    background:radial-gradient(circle at 35% 30%,#fff2bb,var(--door-knob) 46%,#78501e 100%);
+    border:1px solid rgba(255,245,205,.75);
+    border-radius:50%;
+    box-shadow:0 1px 5px rgba(0,0,0,.7),0 0 7px color-mix(in srgb,var(--door-knob) 65%,transparent);
+}
+.lr-room-door-stage[class*="lr-door-theme-"] .lr-door-left::after { right:4px; }
+.lr-room-door-stage[class*="lr-door-theme-"] .lr-door-right::after { left:4px; }
+
+.lr-room-door-stage.lr-door-theme-1 { --door-light:#9b5f38; --door-dark:#3b2118; --door-trim:#d9b66f; --door-knob:#f5d68b; --door-ornament:linear-gradient(90deg,transparent 42%,rgba(255,228,173,.45) 43% 45%,transparent 46%),linear-gradient(0deg,transparent 44%,rgba(255,228,173,.4) 45% 47%,transparent 48%); }
+.lr-room-door-stage.lr-door-theme-2 { --door-light:#267c83; --door-dark:#123b48; --door-trim:#b9d6d0; --door-knob:#c9f4ee; --door-grain:repeating-linear-gradient(0deg,transparent 0 20px,rgba(175,240,225,.13) 21px 22px); --door-ornament:repeating-linear-gradient(45deg,transparent 0 10px,rgba(179,240,226,.34) 11px 12px,transparent 13px 22px); }
+.lr-room-door-stage.lr-door-theme-3 { --door-light:#9d4261; --door-dark:#421d39; --door-trim:#edb3b9; --door-knob:#ffd3b7; --door-grain:repeating-linear-gradient(90deg,transparent 0 24px,rgba(255,220,230,.1) 25px 27px); --door-ornament:radial-gradient(ellipse at 50% 35%,transparent 0 20%,rgba(255,214,222,.48) 21% 23%,transparent 24%),radial-gradient(circle at 30% 70%,rgba(255,214,222,.42) 0 2px,transparent 3px),radial-gradient(circle at 72% 72%,rgba(255,214,222,.42) 0 2px,transparent 3px); }
+.lr-room-door-stage.lr-door-theme-4 { --door-light:#427b54; --door-dark:#193b2c; --door-trim:#d1b56c; --door-knob:#f3db8e; --door-grain:repeating-linear-gradient(90deg,transparent 0 10px,rgba(203,235,163,.1) 11px 13px); --door-ornament:repeating-linear-gradient(0deg,transparent 0 16px,rgba(226,210,142,.4) 17px 18px,transparent 19px 30px); }
+.lr-room-door-stage.lr-door-theme-5 { --door-light:#416ca2; --door-dark:#172b4b; --door-trim:#d7bd83; --door-knob:#ffe6a5; --door-grain:repeating-linear-gradient(90deg,transparent 0 18px,rgba(199,222,255,.13) 19px 20px); --door-ornament:linear-gradient(45deg,transparent 44%,rgba(206,225,255,.5) 45% 47%,transparent 48%),linear-gradient(-45deg,transparent 44%,rgba(206,225,255,.5) 45% 47%,transparent 48%); }
+.lr-room-door-stage.lr-door-theme-6 { --door-light:#bb8a50; --door-dark:#543722; --door-trim:#f0d69b; --door-knob:#fff0c1; --door-grain:repeating-linear-gradient(0deg,transparent 0 23px,rgba(255,240,204,.12) 24px 26px); --door-ornament:radial-gradient(ellipse at 50% 50%,transparent 0 26%,rgba(255,230,175,.58) 27% 29%,transparent 30%),radial-gradient(ellipse at 50% 50%,transparent 0 44%,rgba(255,230,175,.34) 45% 47%,transparent 48%); }
+.lr-room-door-stage.lr-door-theme-7 { --door-light:#7252a6; --door-dark:#2d2048; --door-trim:#d8b77a; --door-knob:#f4dcff; --door-grain:repeating-linear-gradient(90deg,transparent 0 12px,rgba(230,207,255,.09) 13px 15px); --door-ornament:radial-gradient(circle,rgba(255,239,186,.86) 0 1px,transparent 2px); }
+.lr-room-door-stage.lr-door-theme-7 .lr-door-panel::before { background-size:18px 18px; }
+.lr-room-door-stage.lr-door-theme-9 .lr-door-panel::before { background-size:20px 20px; }
+.lr-room-door-stage.lr-door-theme-8 { --door-light:#59636c; --door-dark:#20252d; --door-trim:#d3a84e; --door-knob:#ffe07d; --door-grain:repeating-linear-gradient(0deg,transparent 0 14px,rgba(255,255,255,.08) 15px 16px); --door-ornament:repeating-linear-gradient(90deg,transparent 0 10px,rgba(228,184,93,.48) 11px 12px,transparent 13px 20px); }
+.lr-room-door-stage.lr-door-theme-9 { --door-light:#3f8790; --door-dark:#143e4d; --door-trim:#dbca9b; --door-knob:#d5fff4; --door-grain:repeating-linear-gradient(135deg,transparent 0 14px,rgba(177,246,236,.12) 15px 17px); --door-ornament:repeating-conic-gradient(from 45deg,rgba(192,247,233,.35) 0 25%,transparent 0 50%); }
+.lr-room-door-stage.lr-door-theme-10 { --door-light:#9d3c3e; --door-dark:#421c29; --door-trim:#e2b65c; --door-knob:#ffe8a1; --door-grain:repeating-linear-gradient(90deg,transparent 0 20px,rgba(255,215,167,.1) 21px 23px); --door-ornament:linear-gradient(0deg,transparent 47%,rgba(255,222,168,.45) 48% 51%,transparent 52%),linear-gradient(90deg,transparent 47%,rgba(255,222,168,.45) 48% 51%,transparent 52%); }
+
+.lr-fixed-room-card:hover .lr-room-door-stage[class*="lr-door-theme-"] .lr-door-frame { filter:drop-shadow(0 0 9px color-mix(in srgb,var(--door-trim) 55%,transparent)); }
+.lr-fixed-room-card.is-opening .lr-room-door-stage[class*="lr-door-theme-"] { background-color:var(--door-dark); }

@@ -20,6 +20,18 @@
       "dest": "server.js"
     },
     {
+      "src": "/privacy-policy/?",
+      "dest": "/public/privacy-policy.html"
+    },
+    {
+      "src": "/terms/?",
+      "dest": "/public/terms.html"
+    },
+    {
+      "src": "/delete-account/?",
+      "dest": "/public/delete-account.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "public/$1"
     }

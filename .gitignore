@@ -17,4 +17,6 @@ Thumbs.db
 
 # Vaqtinchalik fayllar
 *.log
+
+# Firebase Admin private key
 firebase-service-account.json

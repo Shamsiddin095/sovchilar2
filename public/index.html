@@ -341,9 +341,12 @@
 
             <a href="#" class="logo">
                 <span class="logo-icon">
-                    <i class="fa-solid fa-comments"></i>
+                    <img src="./assets/sovchilar-app-icon.png" alt="">
                 </span>
-                <span class="logo-text">Sovchilar</span>
+                <span class="logo-wordmark">
+                    <span class="logo-text">Sovchilar</span>
+                    <small>YANGI TANISHUVLAR</small>
+                </span>
             </a>
 
         </div>
@@ -440,10 +443,10 @@
 
 
 
-<button type="button" class="lr-sidebar-nav" id="liveRoomsNav">
-    <i class="fa-solid fa-tower-broadcast"></i>
-    <span>Live Rooms</span>
-    <span class="lr-nav-badge">LIVE</span>
+<button type="button" class="lr-sidebar-nav" id="liveRoomsNav" aria-controls="liveRoomsView" aria-expanded="false">
+    <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i>
+    <span>live Xona</span>
+    <span class="lr-nav-badge"><span class="lr-live-indicator" aria-hidden="true"></span>LIVE</span>
 </button>
 
 <!-- BARCHA FOYDALANUVCHILAR VA SUHBATLAR -->
@@ -558,6 +561,10 @@
                     <strong id="diamondBalanceValue">0</strong>
                     <span>diamond</span>
                 </div>
+                <button type="button" class="diamond-topup-button" id="diamondTopUpButton" hidden>
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                    <span>Hisobni to‘ldirish</span>
+                </button>
 
                 
 
@@ -589,10 +596,8 @@
             <!-- TIZIMGA KIRGAN FOYDALANUVCHI -->
             <div class="auth-user" id="authUser" hidden>
 
-                <span id="authUserName"></span>
-
-                <button type="button" id="logoutButton">
-                    Chiqish
+                <button type="button" id="logoutButton" class="logout-icon-button" aria-label="Chiqish" title="Chiqish">
+                    <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
                 </button>
 
             </div>
@@ -664,14 +669,6 @@
                     aria-label="Xabarlarni qidirish"
                 >
                     <i class="fa-solid fa-magnifying-glass"></i>
-                </button>
-
-                <button
-                    class="icon-button"
-                    id="callButton"
-                    aria-label="Qo'ng'iroq"
-                >
-                    <i class="fa-solid fa-phone"></i>
                 </button>
 
                 <button
@@ -820,15 +817,6 @@
                     accept="image/jpeg,image/png,image/webp"
                     hidden
                 >
-
-                <button
-                    class="icon-button"
-                    id="faceVideoButton"
-                    type="button"
-                    aria-label="Video qo'ng'iroq qilish" title="Video qo'ng'iroq"
-                >
-                    <i class="fa-solid fa-video"></i>
-                </button>
 
                 <button
                     class="icon-button"
@@ -1034,7 +1022,7 @@
 
 <div class="modal-overlay" id="filterModal" hidden>
 
-    <div class="modal-content">
+    <div class="modal-content filter-modal profile-filter-modal">
 
         <div class="modal-header">
 
@@ -1053,46 +1041,30 @@
         <form id="filterForm">
 
             <div class="form-group">
-
-                <label for="filterGender">Jinsi</label>
-
-                <select id="filterGender" name="gender">
+                <select id="filterGender" name="gender" class="filter-native-select">
                     <option value="">Barchasi</option>
                     <option value="male">Erkak</option>
                     <option value="female">Ayol</option>
                 </select>
-
+                <div class="filter-gender-choices" role="group" aria-label="Jins bo‘yicha filtrlash">
+                    <button type="button" class="filter-choice-card is-selected" data-filter-gender="" aria-pressed="true"><span class="filter-gender-avatar filter-gender-all"><i class="fa-solid fa-users"></i></span><strong>Barchasi</strong></button>
+                    <button type="button" class="filter-choice-card" data-filter-gender="male" aria-pressed="false"><span class="filter-gender-avatar filter-gender-male"><i class="fa-solid fa-person"></i></span><strong>Erkak</strong></button>
+                    <button type="button" class="filter-choice-card" data-filter-gender="female" aria-pressed="false"><span class="filter-gender-avatar filter-gender-female"><i class="fa-solid fa-person-dress"></i></span><strong>Ayol</strong></button>
+                </div>
             </div>
 
 
             <div class="form-group">
 
-                <label for="filterAgeMin">Yosh oralig'i</label>
-
-                <div class="age-range">
-
-                    <input
-                        type="number"
-                        id="filterAgeMin"
-                        name="ageMin"
-                        min="18"
-                        max="100"
-                        placeholder="18"
-                    >
-
-                    <span>dan</span>
-
-                    <input
-                        type="number"
-                        id="filterAgeMax"
-                        name="ageMax"
-                        min="18"
-                        max="100"
-                        placeholder="100"
-                    >
-
-                    <span>gacha</span>
-
+                <label>Yosh oralig‘i</label>
+                <div class="filter-age-controls">
+                    <div class="filter-age-readout"><span><b id="filterAgeMinValue">18</b> yoshdan</span><span><b id="filterAgeMaxValue">100</b> yoshgacha</span></div>
+                    <label class="filter-age-slider-label" for="filterAgeMinSlider">Eng kichik yosh</label>
+                    <input type="range" id="filterAgeMinSlider" min="18" max="100" value="18" aria-label="Eng kichik yosh">
+                    <label class="filter-age-slider-label" for="filterAgeMaxSlider">Eng katta yosh</label>
+                    <input type="range" id="filterAgeMaxSlider" min="18" max="100" value="100" aria-label="Eng katta yosh">
+                    <input type="hidden" id="filterAgeMin" name="ageMin">
+                    <input type="hidden" id="filterAgeMax" name="ageMax">
                 </div>
 
             </div>
@@ -1154,27 +1126,20 @@
 
                 <label for="filterIntention">Tanishuv maqsadi</label>
 
-                <select id="filterIntention" name="intention">
+                <select id="filterIntention" name="intention" class="filter-native-select">
                     <option value="">Barchasi</option>
                     <option value="friendship">Do'stlik</option>
                     <option value="communication">Suhbat</option>
                     <option value="serious">Jiddiy munosabat</option>
+                    <option value="other">Boshqa</option>
                 </select>
-
-            </div>
-
-
-            <div class="form-group">
-
-                <label for="filterLanguage">Til</label>
-
-                <select id="filterLanguage" name="language">
-                    <option value="">Barcha tillar</option>
-                    <option value="uz">O'zbek</option>
-                    <option value="ru">Rus</option>
-                    <option value="en">Ingliz</option>
-                </select>
-
+                <div class="filter-intention-choices" role="group" aria-label="Maqsad bo‘yicha filtrlash">
+                    <button type="button" class="filter-intention-card is-selected" data-filter-intention="" aria-pressed="true"><i class="fa-solid fa-layer-group"></i><span>Barchasi</span></button>
+                    <button type="button" class="filter-intention-card" data-filter-intention="friendship" aria-pressed="false"><i class="fa-solid fa-handshake"></i><span>Do‘stlik</span></button>
+                    <button type="button" class="filter-intention-card" data-filter-intention="communication" aria-pressed="false"><i class="fa-solid fa-comments"></i><span>Suhbat</span></button>
+                    <button type="button" class="filter-intention-card" data-filter-intention="serious" aria-pressed="false"><i class="fa-solid fa-heart"></i><span>Jiddiy</span></button>
+                    <button type="button" class="filter-intention-card" data-filter-intention="other" aria-pressed="false"><i class="fa-solid fa-ellipsis"></i><span>Boshqa</span></button>
+                </div>
             </div>
 
 
@@ -1205,9 +1170,9 @@
      SHAXSIY PROFILNI TAHRIRLASH MODALI
 ======================================= -->
 
-<div class="modal-overlay" id="editProfileModal" hidden>
+<div class="modal-overlay profile-wizard-overlay" id="editProfileModal" hidden>
 
-    <div class="modal-content">
+    <div class="modal-content profile-wizard-panel">
 
         <div class="modal-header">
 
@@ -1226,7 +1191,12 @@
 
         <form id="editProfileForm" enctype="multipart/form-data">
 
-            <div class="form-group">
+            <div class="profile-wizard-progress" aria-live="polite">
+                <span id="profileWizardStepLabel">1 / 11</span>
+                <div class="profile-wizard-progress-track"><span id="profileWizardProgress"></span></div>
+            </div>
+
+            <div class="form-group profile-wizard-step" data-step-title="Ismingiz" data-step-prompt="Profilingizda qanday ism ko‘rinsin?">
                 <label for="editProfileName">Ismingiz</label>
                 <input
                     type="text"
@@ -1237,8 +1207,13 @@
                 >
             </div>
 
-            <div class="form-group">
+            <div class="form-group profile-wizard-step" data-step-title="Yoshingiz" data-step-prompt="Yoshingizni kiriting">
                 <label for="editProfileAge">Yoshingiz</label>
+                <div class="profile-age-slider-wrap">
+                    <output class="profile-age-value" id="profileAgeValue" for="editProfileAgeSlider">18</output>
+                    <input type="range" id="editProfileAgeSlider" min="18" max="100" step="1" value="18" required aria-label="Yoshingizni slayderda tanlang">
+                    <div class="profile-age-range-labels"><span>18 yosh</span><span>100 yosh</span></div>
+                </div>
                 <input
                     type="number"
                     id="editProfileAge"
@@ -1246,21 +1221,32 @@
                     min="18"
                     max="100"
                     required
+                    class="profile-wizard-native-select"
                 >
             </div>
 
-            <div class="form-group">
+            <div class="form-group profile-wizard-step" data-step-title="Jinsingiz" data-step-prompt="Jinsingizni tanlang">
                 <label for="editProfileGender">Jinsingiz</label>
-                <select id="editProfileGender" name="gender" required>
+                <div class="profile-gender-options" role="group" aria-label="Jinsingizni tanlang">
+                    <button type="button" class="profile-gender-card" data-gender-value="male" aria-pressed="false">
+                        <span class="gender-portrait gender-portrait-male"><i class="fa-solid fa-person"></i></span>
+                        <strong>Erkak</strong>
+                    </button>
+                    <button type="button" class="profile-gender-card" data-gender-value="female" aria-pressed="false">
+                        <span class="gender-portrait gender-portrait-female"><i class="fa-solid fa-person-dress"></i></span>
+                        <strong>Ayol</strong>
+                    </button>
+                </div>
+                <select id="editProfileGender" name="gender" class="profile-wizard-native-select" required>
                     <option value="male">Erkak</option>
                     <option value="female">Ayol</option>
                     <option value="other">Boshqa</option>
                 </select>
             </div>
 
-            <div class="form-group">
+            <div class="form-group profile-wizard-step" data-step-title="Viloyatingiz" data-step-prompt="Qaysi viloyatda yashaysiz?">
                 <label for="editProfileRegion">Viloyat</label>
-                <select id="editProfileRegion" name="region" required>
+                <select id="editProfileRegion" name="region" class="profile-wizard-native-select" required>
                     <option value="">Viloyatni tanlang</option>
                     <option value="Toshkent shahri">Toshkent shahri</option>
                     <option value="Toshkent viloyati">Toshkent viloyati</option>
@@ -1277,21 +1263,30 @@
                     <option value="Sirdaryo">Sirdaryo</option>
                     <option value="Qoraqalpog'iston">Qoraqalpog'iston</option>
                 </select>
+                <div class="profile-custom-select" data-select-target="editProfileRegion">
+                    <button type="button" class="profile-custom-select-trigger" aria-haspopup="listbox" aria-expanded="false"><span>Viloyatni tanlang</span><i class="fa-solid fa-chevron-down"></i></button>
+                    <div class="profile-custom-select-menu" hidden><input type="search" class="profile-custom-select-search" placeholder="Viloyat qidirish..." aria-label="Viloyat qidirish"><div class="profile-custom-select-options" role="listbox"></div></div>
+                </div>
             </div>
 
-            <div class="form-group">
+            <div class="form-group profile-wizard-step" data-step-title="Shahar yoki tuman" data-step-prompt="Yashash joyingizni tanlang">
                 <label for="editProfileDistrict">Shahar yoki tuman</label>
                 <select
                     id="editProfileDistrict"
                     name="district"
+                    class="profile-wizard-native-select"
                     required
                     disabled
                 >
                     <option value="">Avval viloyatni tanlang</option>
                 </select>
+                <div class="profile-custom-select is-disabled" data-select-target="editProfileDistrict">
+                    <button type="button" class="profile-custom-select-trigger" aria-haspopup="listbox" aria-expanded="false" disabled><span>Avval viloyatni tanlang</span><i class="fa-solid fa-chevron-down"></i></button>
+                    <div class="profile-custom-select-menu" hidden><input type="search" class="profile-custom-select-search" placeholder="Shahar yoki tuman qidirish..." aria-label="Shahar yoki tuman qidirish"><div class="profile-custom-select-options" role="listbox"></div></div>
+                </div>
             </div>
 
-            <div class="form-group">
+            <div class="form-group profile-wizard-step" data-step-title="Oilaviy holat" data-step-prompt="Oilaviy holatingiz qanday?">
                 <label for="editProfileMaritalStatus">Oilaviy holat</label>
                 <select id="editProfileMaritalStatus" name="maritalStatus" required>
                     <option value="">Oilaviy holatni tanlang</option>
@@ -1300,7 +1295,7 @@
                 </select>
             </div>
 
-            <div class="form-group" id="editProfileChildrenCountGroup" hidden>
+            <div class="form-group profile-wizard-step" data-step-title="Farzandlar" data-step-prompt="Farzandlaringiz sonini tanlang" id="editProfileChildrenCountGroup" hidden>
                 <label for="editProfileChildrenCount">Farzandlar soni</label>
                 <select id="editProfileChildrenCount" name="childrenCount">
                     <option value="">Tanlang</option>
@@ -1313,7 +1308,7 @@
                 </select>
             </div>
 
-            <div class="form-group">
+            <div class="form-group profile-wizard-step" data-step-title="O‘zingiz haqingizda" data-step-prompt="O‘zingiz haqingizda qisqacha yozing">
                 <label for="editProfileBio">Men haqimda</label>
                 <textarea
                     id="editProfileBio"
@@ -1323,31 +1318,48 @@
                 ></textarea>
             </div>
 
-            <div class="form-group">
+            <div class="form-group profile-wizard-step" data-step-title="Qiziqishlar" data-step-prompt="Nimalarga qiziqasiz? Vergul bilan ajrating">
                 <label for="editProfileInterests">
                     Qiziqishlar (vergul bilan ajrating)
                 </label>
-                <input
-                    type="text"
-                    id="editProfileInterests"
-                    name="interests"
-                    placeholder="Sport, Musiqa, Sayohat"
-                >
+                <div class="profile-choice-chips" data-choice-target="editProfileInterests" aria-label="Qiziqishlarni tanlang">
+                    <button type="button" class="profile-choice-chip" data-choice-value="Sport">Sport</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Musiqa">Musiqa</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Sayohat">Sayohat</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Kitob o‘qish">Kitob o‘qish</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Kino">Kino</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Ovqat tayyorlash">Ovqat tayyorlash</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Tabiat">Tabiat</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Texnologiya">Texnologiya</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Sport va fitnes">Fitnes</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Rasm va san’at">Rasm va san’at</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="O‘yinlar">O‘yinlar</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Moda">Moda</button>
+                </div>
+                <input type="hidden" id="editProfileInterests" name="interests">
             </div>
 
-            <div class="form-group">
+            <div class="form-group profile-wizard-step" data-step-title="Tillar" data-step-prompt="Qaysi tillarda gaplashasiz?">
                 <label for="editProfileLanguages">
                     Tillar (vergul bilan ajrating)
                 </label>
-                <input
-                    type="text"
-                    id="editProfileLanguages"
-                    name="languages"
-                    placeholder="O'zbek, Rus, Ingliz"
-                >
+                <div class="profile-choice-chips" data-choice-target="editProfileLanguages" aria-label="Tillarni tanlang">
+                    <button type="button" class="profile-choice-chip" data-choice-value="O‘zbek">O‘zbek</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Rus">Rus</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Ingliz">Ingliz</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Turk">Turk</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Arab">Arab</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Koreys">Koreys</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Nemis">Nemis</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Fransuz">Fransuz</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Xitoy">Xitoy</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Tojik">Tojik</button>
+                    <button type="button" class="profile-choice-chip" data-choice-value="Qozoq">Qozoq</button>
+                </div>
+                <input type="hidden" id="editProfileLanguages" name="languages">
             </div>
 
-            <div class="form-group">
+            <div class="form-group profile-wizard-step" data-step-title="Maqsadingiz" data-step-prompt="Tanishuvdan maqsadingizni tanlang">
                 <label for="editProfileIntention">Tanishuv maqsadi</label>
                 <select id="editProfileIntention" name="intention" required>
                     <option value="friendship">Do'stlik</option>
@@ -1357,23 +1369,33 @@
                 </select>
             </div>
 
-            <div class="form-group">
+            <div class="form-group profile-wizard-step" data-step-title="Profil rasmi" data-step-prompt="Xohlasangiz, profilingizga rasm qo‘shing">
                 <label for="editProfileAvatar">Profil rasmi</label>
+                <button type="button" class="profile-avatar-picker" id="profileAvatarPicker" aria-label="Profil rasmi tanlash">
+                    <img id="profileAvatarPreview" alt="Tanlangan profil rasmi">
+                    <span class="profile-avatar-add"><i class="fa-solid fa-plus"></i></span>
+                </button>
+                <p class="profile-avatar-hint">Rasm tanlash uchun avatarga bosing</p>
                 <input
                     type="file"
                     id="editProfileAvatar"
                     name="avatar"
                     accept="image/jpeg,image/png,image/webp"
+                    class="profile-avatar-file-input"
                 >
             </div>
 
-            <button
-                type="submit"
-                class="auth-submit-button"
-                id="saveProfileButton"
-            >
-                Saqlash
-            </button>
+            <section class="profile-wizard-review" id="profileWizardReview" hidden>
+                <h3>Ma’lumotlaringizni tekshiring</h3>
+                <p>Hammasi to‘g‘ri bo‘lsa, tasdiqlab saqlang.</p>
+                <div id="profileWizardSummary"></div>
+            </section>
+
+            <div class="profile-wizard-navigation">
+                <button type="button" class="profile-wizard-back" id="profileWizardBack">Orqaga</button>
+                <button type="button" class="auth-submit-button profile-wizard-next" id="profileWizardNext">Davom etish</button>
+                <button type="submit" class="auth-submit-button profile-wizard-save" id="saveProfileButton" hidden>Tasdiqlab saqlash</button>
+            </div>
 
         </form>
 
@@ -1385,49 +1407,6 @@
 <!-- ======================================
      XABARNOMALAR
 ======================================= -->
-
-<!-- VIDEO QO'NG'IROQ OYNASI -->
-<div class="face-video-modal" id="videoCallModal" hidden>
-    <div class="face-video-dialog video-call-dialog" role="dialog" aria-modal="true" aria-labelledby="videoCallTitle">
-        <div class="face-video-header">
-            <div>
-                <h2 id="videoCallTitle">Video qo'ng'iroq</h2>
-                <p id="videoCallStatus">Ulanish kutilmoqda...</p>
-            </div>
-            <button type="button" class="icon-button" id="videoCallCloseButton" aria-label="Yopish">
-                <i class="fa-solid fa-xmark"></i>
-            </button>
-        </div>
-        <div class="video-call-stage" id="videoCallStage">
-            <video id="videoCallRemoteVideo" autoplay playsinline tabindex="0" aria-label="Suhbatdosh videosi"></video>
-            <div class="video-call-local" id="videoCallLocalContainer" role="button" tabindex="0" aria-label="Videolarni almashtirish">
-                <video id="videoCallLocalVideo" autoplay muted playsinline></video>
-            </div>
-            <div class="video-call-placeholder" id="videoCallPlaceholder">
-                <i class="fa-solid fa-user"></i>
-                <span>Video qo'ng'iroq kutilmoqda</span>
-            </div>
-        </div>
-        <div class="video-call-actions">
-            <button type="button" class="face-video-action primary" id="videoCallAcceptButton" hidden>
-                <i class="fa-solid fa-phone"></i> Qabul qilish
-            </button>
-            <button type="button" class="face-video-action secondary" id="videoCallMicButton">
-                <i class="fa-solid fa-microphone"></i> Mikrofon
-            </button>
-            <button type="button" class="face-video-action secondary" id="videoCallCameraButton">
-                <i class="fa-solid fa-video"></i> Kamera
-            </button>
-            <button type="button" class="face-video-action danger" id="videoCallEndButton">
-                <i class="fa-solid fa-phone-slash"></i> Tugatish
-            </button>
-            <button type="button" class="face-video-action danger" id="videoCallDeclineButton" hidden>
-                <i class="fa-solid fa-phone-slash"></i> Rad etish
-            </button>
-        </div>
-    </div>
-</div>
-
 
 <!-- DEVICE MANAGEMENT MODAL -->
 <div class="modal-overlay" id="deviceManagementModal" hidden>
@@ -1465,6 +1444,102 @@
 
         <div id="deviceList" class="device-list" aria-live="polite">
             <p class="device-list-message">Qurilmalar yuklanmoqda...</p>
+        </div>
+
+        <section class="settings-compliance-section">
+            <h3>Xavfsizlik va ma’lumotlar</h3>
+            <p><strong>Bildirishnomalar</strong> — push xabarlari qurilma ruxsati bilan boshqariladi. O‘chirish uchun Android sozlamalari → Ilovalar → Sovchilar → Bildirishnomalar bo‘limidan foydalaning.</p>
+            <nav class="settings-compliance-links" aria-label="Yuridik va yordam havolalari">
+                <a href="privacy-policy.html">Maxfiylik siyosati</a>
+                <a href="terms.html">Foydalanish shartlari</a>
+                <a href="delete-account.html">Akkauntni tashqaridan o‘chirish</a>
+                <a href="#support" id="settingsSupportLink">Yordam va aloqa</a>
+            </nav>
+            <button type="button" id="openDeleteAccountButton" class="settings-delete-account-button">Akkauntni o‘chirish</button>
+        </section>
+    </section>
+</div>
+
+<div class="modal-overlay" id="deleteAccountModal" hidden>
+    <section class="modal-content account-delete-modal" role="dialog" aria-modal="true" aria-labelledby="deleteAccountTitle">
+        <div class="modal-header">
+            <h2 id="deleteAccountTitle">Akkauntni o‘chirish</h2>
+            <button type="button" class="icon-button" id="closeDeleteAccountModal" aria-label="Yopish"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <p>Profilingiz, rasmlaringiz, qurilmalar va sessiyalar, bloklash/shikoyat yozuvlari hamda siz yuborgan xabarlar o‘chiriladi. Suhbatdoshlaringiz yuborgan xabarlar ularga zarar yetkazmaslik uchun saqlanadi. Ayrim umumiy xona moliyaviy jamlanmalari shaxssizlantiriladi.</p>
+        <form id="deleteAccountForm">
+            <label for="deleteAccountPassword">Tasdiqlash uchun parolingiz</label>
+            <input type="password" id="deleteAccountPassword" name="password" autocomplete="current-password" required>
+            <label class="delete-account-confirm"><input type="checkbox" id="confirmAccountDeletion" required> Akkauntni butunlay o‘chirishni tushundim va tasdiqlayman.</label>
+            <p id="deleteAccountStatus" role="status" aria-live="polite" hidden></p>
+            <div class="modal-actions">
+                <button type="button" class="secondary-button" id="cancelDeleteAccountButton">Bekor qilish</button>
+                <button type="submit" class="danger-button" id="confirmDeleteAccountButton">O‘chirish</button>
+            </div>
+        </form>
+    </section>
+</div>
+
+<div class="modal-overlay" id="diamondPaymentModal" hidden>
+    <section class="modal-content diamond-payment-modal" role="dialog" aria-modal="true" aria-labelledby="diamondPaymentTitle">
+        <header class="diamond-payment-header">
+            <div>
+                <span class="diamond-payment-kicker"><i class="fa-solid fa-gem" aria-hidden="true"></i> Hisob balansi</span>
+                <h2 id="diamondPaymentTitle">Olmos sotib olish</h2>
+            </div>
+            <button type="button" class="icon-button" data-close-diamond-payment aria-label="Yopish"><i class="fa-solid fa-xmark"></i></button>
+        </header>
+
+        <div class="diamond-payment-notice" id="diamondPaymentNotice" role="status" aria-live="polite" hidden></div>
+
+        <div id="diamondPurchaseStep">
+            <p class="diamond-payment-intro">Olmos miqdorini tanlang. Narx serverda hisoblanadi.</p>
+            <div class="diamond-quantity-control">
+                <button type="button" id="diamondQuantityMinus" aria-label="Olmosni kamaytirish"><i class="fa-solid fa-minus"></i></button>
+                <label class="sr-only" for="diamondQuantity">Olmos soni</label>
+                <input type="number" id="diamondQuantity" min="5" max="100000" step="1" value="5" inputmode="numeric">
+                <button type="button" id="diamondQuantityPlus" aria-label="Olmosni oshirish"><i class="fa-solid fa-plus"></i></button>
+            </div>
+            <div class="diamond-price-summary">
+                <div><span>1 olmos narxi</span><strong id="diamondPricePerUnit">200 so‘m</strong></div>
+                <div><span>Sotib olinadi</span><strong id="diamondQuantitySummary">5 olmos</strong></div>
+                <div class="diamond-total-line"><span>Jami</span><strong id="diamondTotalAmount">1 000 so‘m</strong></div>
+            </div>
+            <p class="diamond-payment-footnote">Minimal xarid — 5 olmos. To‘lov HamyonAPI orqali avtomatik tasdiqlanadi. Chek biriktirish ixtiyoriy.</p>
+            <button type="button" class="diamond-payment-primary" id="createDiamondOrderButton">Sotib olish</button>
+        </div>
+
+        <div id="diamondCheckoutStep" hidden>
+            <div class="diamond-order-status" id="diamondOrderStatus" role="status" aria-live="polite"></div>
+            <div class="diamond-order-summary">
+                <div><span>Buyurtma</span><strong id="diamondOrderId"></strong></div>
+                <div><span>Olmos</span><strong id="diamondOrderQuantity"></strong></div>
+                <div><span>To‘lanadi</span><strong id="diamondOrderAmount"></strong></div>
+                <div><span>Qolgan vaqt</span><strong id="diamondOrderCountdown">20:00</strong></div>
+            </div>
+            <div id="diamondBankDetails" class="diamond-bank-details">
+                <span>O‘tkazmani ushbu kartaga yuboring</span>
+                <strong id="diamondCardNumber"></strong>
+                <small id="diamondCardHolder"></small>
+                <button type="button" id="copyDiamondCardButton"><i class="fa-regular fa-copy"></i> Karta raqamini nusxalash</button>
+            </div>
+            <label class="diamond-receipt-picker" for="diamondReceiptFile">
+                <i class="fa-regular fa-image" aria-hidden="true"></i>
+                <span id="diamondReceiptLabel">To‘lov chekini tanlang (JPG yoki PNG, 4 MB gacha)</span>
+                <input type="file" id="diamondReceiptFile" accept="image/jpeg,image/png" hidden>
+            </label>
+            <img id="diamondReceiptPreview" class="diamond-receipt-preview" alt="Tanlangan chek ko‘rinishi" hidden>
+            <button type="button" class="diamond-payment-primary" id="submitDiamondReceiptButton">To‘ladim — holatni tekshirish</button>
+            <button type="button" class="diamond-payment-cancel" id="cancelDiamondOrderButton">To‘lovni bekor qilish</button>
+            <p class="diamond-payment-footnote">Chek biriktirish ixtiyoriy. OCR faqat qo‘shimcha ma’lumotni o‘qiydi. Olmoslar faqat HamyonAPI to‘lovni tasdiqlaganidan keyin avtomatik qo‘shiladi.</p>
+        </div>
+
+        <div id="diamondSuccessStep" class="diamond-payment-success" hidden>
+            <span class="diamond-success-icon"><i class="fa-solid fa-check"></i></span>
+            <h3>To‘lov muvaffaqiyatli tasdiqlandi!</h3>
+            <p><strong id="diamondSuccessQuantity"></strong> balansingizga qo‘shildi.</p>
+            <p>Yangi balans: <strong id="diamondSuccessBalance"></strong></p>
+            <button type="button" class="diamond-payment-primary" data-close-diamond-payment>Akkauntga qaytish</button>
         </div>
     </section>
 </div>

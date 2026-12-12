@@ -1,20 +1,17 @@
-<div class="lr-page">
+<div class="lr-page lr-fixed-catalog-page">
     <header class="lr-header">
         <div class="lr-brand">
-            <div class="lr-brand-icon">
-                <i class="fa-solid fa-tower-broadcast"></i>
-            </div>
+            <div class="lr-brand-icon"><i class="fa-solid fa-door-open"></i></div>
             <div>
                 <h1>Live Rooms</h1>
-                <p>Jonli suhbatlar olamiga xush kelibsiz</p>
+                <p>Doimiy xonalar · Jonli video suhbatlar</p>
             </div>
         </div>
-
         <div class="lr-header-actions">
-            <div class="lr-balance">
+            <div class="lr-balance" aria-live="polite">
                 <i class="fa-solid fa-gem"></i>
                 <strong id="lrDiamondBalance">0</strong>
-                <span>Diamond</span>
+                <span>Olmos</span>
             </div>
             <button class="lr-icon-btn" type="button" data-action="close" aria-label="Yopish">
                 <i class="fa-solid fa-xmark"></i>
@@ -22,158 +19,49 @@
         </div>
     </header>
 
-    <section class="lr-hero">
+    <section class="lr-hero lr-fixed-hero">
         <div class="lr-hero-content">
-            <span class="lr-eyebrow">CHATME LIVE</span>
-            <h2>Yangi tanishuvlar,<br>jonli muloqotlar.</h2>
-            <p>Ochiq xonaga qo‘shiling yoki o‘z davrangizni yarating.</p>
-            <button class="lr-primary-btn" type="button" data-action="show-create">
-                <i class="fa-solid fa-plus"></i>
-                Xona yaratish
-            </button>
+            <span class="lr-eyebrow">SOVCHIGO LIVE · 18+</span>
+            <h2>Bir eshikni tanlang.<br>Jonli suhbatga qo‘shiling.</h2>
+            <p>10 ta doimiy xona. Bo‘sh joy bo‘lsa, tashrif buyuring va suhbatni boshlang.</p>
+            <div class="lr-hero-facts">
+                <span><i class="fa-solid fa-users"></i> 2, 4 va 6 kishilik</span>
+                <span><i class="fa-solid fa-bolt"></i> Darhol ulanish</span>
+                <span><i class="fa-solid fa-gem"></i> 1–3 olmos / tashrif</span>
+            </div>
         </div>
-        <div class="lr-hero-art" aria-hidden="true">
-            <div class="lr-hero-orbit lr-orbit-one"></div>
-            <div class="lr-hero-orbit lr-orbit-two"></div>
-            <i class="fa-solid fa-video"></i>
+        <div class="lr-hero-door" aria-hidden="true">
+            <div class="lr-hero-door-glow"></div>
+            <img src="./live-rooms/assets/room-doors.png" alt="" class="lr-hero-door-image">
         </div>
-    </section>
-
-    <section class="lr-create-panel" id="lrCreatePanel" hidden>
-        <div class="lr-section-title">
-            <div>
-                <span class="lr-eyebrow">YANGI XONA</span>
-                <h2>Xona sozlamalari</h2>
-                <p>Tarif va xona turini tanlang.</p>
-            </div>
-            <button class="lr-icon-btn" type="button" data-action="hide-create" aria-label="Yopish">
-                <i class="fa-solid fa-xmark"></i>
-            </button>
-        </div>
-
-        <div class="lr-purchase-balance">
-            <i class="fa-solid fa-gem"></i>
-            <span>Balansingiz:</span>
-            <strong id="lrPurchaseBalance">0</strong>
-            <span>Diamond</span>
-        </div>
-
-        <form id="lrCreateForm" class="lr-form">
-            <div class="lr-form-block">
-                <h3>1. Xona tarifini tanlang</h3>
-                <div id="lrCatalog" class="lr-catalog-grid">
-                    <div class="lr-loading">Tariflar yuklanmoqda...</div>
-                </div>
-                <input type="hidden" id="lrRoomTypeCode" name="roomTypeCode">
-            </div>
-
-            <div class="lr-form-block">
-                <h3>2. Xona turini tanlang</h3>
-                <div class="lr-mode-grid">
-                    <label class="lr-mode-option">
-                        <input type="radio" name="roomMode" value="open" checked>
-                        <span class="lr-mode-content">
-                            <i class="fa-solid fa-earth-asia"></i>
-                            <strong>Ochiq xona</strong>
-                            <small>Hamma foydalanuvchilar xonani ko‘rib, qo‘shilishi mumkin.</small>
-                        </span>
-                    </label>
-
-                    <label class="lr-mode-option">
-                        <input type="radio" name="roomMode" value="private">
-                        <span class="lr-mode-content">
-                            <i class="fa-solid fa-lock"></i>
-                            <strong>Yopiq xona</strong>
-                            <small>Faqat taklif qilingan foydalanuvchilar kira oladi.</small>
-                        </span>
-                    </label>
-                </div>
-            </div>
-
-            <div class="lr-form-block" id="lrDurationBlock">
-                <h3>3. Xona davomiyligi</h3>
-                <p class="lr-form-hint">Xona ishlash vaqtini tanlang.</p>
-                <select id="lrDurationMinutes" class="lr-duration-select">
-                    <option value="">Davomiylikni tanlang</option>
-                </select>
-            </div>
-
-            <div class="lr-form-block" id="lrInviteBlock" hidden>
-                <h3>4. Ishtirokchilarni taklif qiling</h3>
-                <p class="lr-form-hint">Foydalanuvchi nomi orqali qidiring.</p>
-                <input id="lrInviteSearch" class="lr-invite-search" type="search"
-                    placeholder="Username kiriting..." autocomplete="off">
-                <div id="lrInviteResults" class="lr-invite-results"></div>
-
-                <div class="lr-selected-heading">
-                    <strong>Tanlanganlar</strong>
-                    <span id="lrInviteCount">0</span>
-                </div>
-                <div id="lrSelectedInvitees" class="lr-selected-invitees"></div>
-            </div>
-
-            <div class="lr-purchase-summary" id="lrPurchaseSummary">
-                <div>
-                    <span>Tarif</span>
-                    <strong id="lrSummaryTariff">Tanlanmagan</strong>
-                </div>
-                <div>
-                    <span>Sig‘im</span>
-                    <strong id="lrSummaryCapacity">—</strong>
-                </div>
-                <div>
-                    <span>Narxi</span>
-                    <strong id="lrSummaryFee">—</strong>
-                </div>
-            </div>
-
-            <div class="lr-form-actions">
-                <button class="lr-secondary-btn" type="button" data-action="hide-create">
-                    Bekor qilish
-                </button>
-                <button class="lr-primary-btn" type="submit" id="lrCreateSubmit">
-                    <i class="fa-solid fa-gem"></i>
-                    Xonani yaratish
-                </button>
-            </div>
-
-            <p class="lr-form-hint lr-purchase-note">
-                Xaridni tasdiqlashdan oldin tanlangan tarif va narxni tekshiring.
-            </p>
-        </form>
     </section>
 
     <section id="lrListSection" class="lr-list-section">
         <div class="lr-section-title lr-list-heading">
             <div>
-                <span class="lr-eyebrow">HAMJAMIYAT</span>
-                <h2>Jonli xonalar</h2>
-                <p>O‘zingizga mos suhbatni tanlang.</p>
+                <span class="lr-eyebrow">DOIMIY KATALOG</span>
+                <h2>Suhbat xonalari</h2>
+                <p>Xona band bo‘lsa, bo‘sh joy ochilishini kuting.</p>
             </div>
             <button class="lr-secondary-btn" type="button" data-action="refresh">
-                <i class="fa-solid fa-rotate"></i>
-                Yangilash
+                <i class="fa-solid fa-rotate"></i> Yangilash
             </button>
         </div>
 
         <div class="lr-room-search-wrap">
             <i class="fa-solid fa-magnifying-glass"></i>
             <input id="lrRoomSearch" class="lr-room-search" type="search"
-                placeholder="Xona yoki foydalanuvchini qidirish..." autocomplete="off">
+                placeholder="Xona nomini qidirish..." autocomplete="off">
         </div>
 
-        <div id="lrRoomsList" class="lr-room-grid">
-            <div class="lr-loading">
-                <i class="fa-solid fa-spinner fa-spin"></i>
-                Xonalar yuklanmoqda...
-            </div>
+        <div id="lrRoomsList" class="lr-room-groups" aria-live="polite">
+            <div class="lr-loading"><i class="fa-solid fa-spinner fa-spin"></i>Xonalar yuklanmoqda...</div>
         </div>
     </section>
 
     <section id="lrDetailSection" hidden>
-        <button class="lr-back-btn" type="button" data-action="back">
-            <i class="fa-solid fa-arrow-left"></i>
-            Xonalar ro‘yxatiga qaytish
+        <button class="lr-back-btn" type="button" data-action="leave">
+            <i class="fa-solid fa-arrow-left"></i> Xonadan chiqish
         </button>
         <div id="lrRoomDetail"></div>
     </section>
