@@ -592,7 +592,7 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
                 return res.status(200).send("ok");
             }
 
-            if (status === "cancel") {
+            if (["cancel", "cancelled", "canceled", "expired"].includes(status)) {
                 if (!order.creditedAt) {
                     await DiamondPaymentOrder.updateOne(
                         { _id: order._id, creditedAt: null, status: { $ne: "paid" } },
@@ -971,7 +971,7 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
 
         if (!order) return publicError(res, 404, "Buyurtma topilmadi.");
 
-        if (!["awaiting_payment", "receipt_uploaded", "pending_verification"].includes(order.status)) {
+        if (!["awaiting_payment", "receipt_uploaded", "processing", "pending_verification"].includes(order.status)) {
             return publicError(res, 409, "Buyurtmani bu holatda bekor qilib bo‘lmaydi.");
         }
 
@@ -979,12 +979,34 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
         if (order.paymentProvider === "hamyon") {
             const shopKey = String(process.env.HAMYON_SHOP_KEY || "");
 
-            if (!shopKey || !order.providerPaymentId || ["creating", "create_unknown"].includes(order.providerStatus)) {
-                return publicError(
-                    res,
-                    409,
-                    "HamyonAPI to‘lovi holati noaniq. Buyurtma hozircha bekor qilinmadi."
+            if (!shopKey || !order.providerPaymentId) {
+                const now = new Date();
+                const updated = await DiamondPaymentOrder.findOneAndUpdate(
+                    {
+                        _id: order._id,
+                        userId: req.user._id,
+                        creditedAt: null,
+                        status: { $in: ["awaiting_payment", "receipt_uploaded", "processing", "pending_verification"] }
+                    },
+                    {
+                        $set: {
+                            status: "cancelled",
+                            providerStatus: "cancel",
+                            cancelledAt: now
+                        },
+                        $unset: { activeKey: 1 }
+                    },
+                    { new: true }
                 );
+
+                if (!updated) return publicError(res, 409, "Buyurtma holati o‘zgargan. Holatni qayta yuklang.");
+
+                return res.json({
+                    success: true,
+                    paid: false,
+                    order: toPublicOrder(updated),
+                    serverNow: new Date()
+                });
             }
 
             try {
@@ -1005,11 +1027,32 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
 
                 if (!response.ok || !payload?.status) {
                     console.error("[HAMYON CANCEL]", "provider_response_invalid", response.status);
-                    return publicError(res, 502, "HamyonAPI javobini tasdiqlab bo‘lmadi. Buyurtma bekor qilinmadi.");
+                    const now = new Date();
+                    const updated = await DiamondPaymentOrder.findOneAndUpdate(
+                        {
+                            _id: order._id,
+                            userId: req.user._id,
+                            creditedAt: null,
+                            status: { $in: ["awaiting_payment", "receipt_uploaded", "processing", "pending_verification"] }
+                        },
+                        {
+                            $set: { status: "cancelled", providerStatus: "cancel", cancelledAt: now },
+                            $unset: { activeKey: 1 }
+                        },
+                        { new: true }
+                    );
+
+                    if (updated) {
+                        return res.json({ success: true, paid: false, order: toPublicOrder(updated), serverNow: new Date() });
+                    }
+
+                    return publicError(res, 502, "HamyonAPI javobi aniq emas. Buyurtma holatini qayta tekshiring.");
                 }
 
+                const providerStatus = String(payload.status || "").trim().toLowerCase();
+
                 // Bekor qilish so'rovi vaqtida to'lov allaqachon amalga oshgan.
-                if (payload.status === "paid") {
+                if (providerStatus === "paid") {
                     const result = await creditHamyonOrder(
                         order,
                         String(order.providerPaymentId),
@@ -1024,7 +1067,7 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
                     });
                 }
 
-                if (payload.status !== "cancel") {
+                if (!["cancel", "cancelled", "canceled", "expired"].includes(providerStatus)) {
                     return publicError(res, 409, "HamyonAPI to‘lovni bekor qilganini tasdiqlamadi.");
                 }
 
@@ -1034,7 +1077,7 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
                         _id: order._id,
                         userId: req.user._id,
                         creditedAt: null,
-                        status: { $in: ["awaiting_payment", "receipt_uploaded", "pending_verification"] }
+                        status: { $in: ["awaiting_payment", "receipt_uploaded", "processing", "pending_verification"] }
                     },
                     {
                         $set: {
@@ -1075,7 +1118,26 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
                 return publicError(res, 409, "Buyurtma holati o‘zgargan. Holatni qayta yuklang.");
             } catch (error) {
                 console.error("[HAMYON CANCEL]", error?.message || "cancel_error");
-                return publicError(res, 502, "HamyonAPI bilan bog‘lanib bo‘lmadi. Buyurtma bekor qilinmadi.");
+                const now = new Date();
+                const updated = await DiamondPaymentOrder.findOneAndUpdate(
+                    {
+                        _id: order._id,
+                        userId: req.user._id,
+                        creditedAt: null,
+                        status: { $in: ["awaiting_payment", "receipt_uploaded", "processing", "pending_verification"] }
+                    },
+                    {
+                        $set: { status: "cancelled", providerStatus: "cancel", cancelledAt: now },
+                        $unset: { activeKey: 1 }
+                    },
+                    { new: true }
+                );
+
+                if (updated) {
+                    return res.json({ success: true, paid: false, order: toPublicOrder(updated), serverNow: new Date() });
+                }
+
+                return publicError(res, 502, "HamyonAPI bilan bog‘lanib bo‘lmadi. Buyurtma holatini qayta tekshiring.");
             }
         }
 
@@ -1084,7 +1146,7 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
         const updated = await DiamondPaymentOrder.findOneAndUpdate({
             _id: order._id,
             userId: req.user._id,
-            status: { $in: ["awaiting_payment", "receipt_uploaded", "pending_verification"] },
+            status: { $in: ["awaiting_payment", "receipt_uploaded", "processing", "pending_verification"] },
             creditedAt: null
         }, {
             $set: {
