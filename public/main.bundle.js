@@ -950,7 +950,7 @@
     });
   }
   var APP_CONFIG = {
-    apiBaseUrl: window.location.protocol === "capacitor:" || window.location.protocol === "https:" && window.location.hostname === "localhost" ? "https://chatme-bice.vercel.app" : window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost" ? "http://127.0.0.1:5000" : window.location.origin,
+    apiBaseUrl: window.location.protocol === "capacitor:" || window.location.protocol === "https:" && window.location.hostname === "localhost" ? "https://sovchilaruz.vercel.app" : window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost" ? "http://127.0.0.1:5000" : window.location.origin,
     storageKey: "muloq_frontend_v1",
     maxMessageLength: 5e3,
     maxImageSize: 4 * 1024 * 1024,
@@ -4033,7 +4033,7 @@
       saveState();
     } catch (error) {
       console.error(
-        "Kelgan xabarni ko'rsatishda xato:",
+        "Kelgan xabarni ko'rsatishda xatolik:",
         error
       );
     }

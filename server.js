@@ -1,4 +1,3 @@
-
 "use strict";
 
 import "dotenv/config";
@@ -182,6 +181,8 @@ const FRONTEND_ORIGIN = [
         .map(value => value.trim()),
     "https://localhost",
     "http://127.0.0.1:5500",
+    "https://sovchilaruz.vercel.app",
+    "https://chatme-bice.vercel.app",
 
 ];
 const IS_PRODUCTION =
@@ -2190,7 +2191,7 @@ app.post(
                 return sendError(
                     res,
                     409,
-                    "Login yoki Telegram akkaunt avval ishlatilgan."
+                    "Login yoki Telegram akkaunti avval ishlatilgan."
                 );
             }
 
@@ -2396,7 +2397,6 @@ app.post(
 );
 
 
-
 // ======================================================
 // LOGIN — ISHONCHLI QURILMA VA TELEGRAM OTP
 // ======================================================
@@ -2547,8 +2547,7 @@ app.post(
                 user.telegramChatId,
                 "Sovchilar yangi qurilmadan kirish tasdig'i.\n\n" +
                 "Tasdiqlash kodi: " + code +
-                "\n\nKod 5 daqiqa amal qiladi. " +
-                "Agar bu siz bo'lmasangiz, kodni hech kimga bermang."
+                "\n\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang."
             );
         } catch (error) {
             await LoginChallenge.deleteOne({ _id: challenge._id });
@@ -3743,6 +3742,7 @@ app.get(
 
 
         res.set("Content-Type", message.image.contentType || "image/webp");
+        res.set("Cache-Control", "private, no-store");
         res.send(message.image.data);
     })
 );
@@ -4408,10 +4408,9 @@ app.post(
             return sendError(res, 404, "Suhbat topilmadi.");
         }
 
-        if (
-            !conversation.faceChat?.required ||
-            conversation.faceChat.status !== "pending"
-        ) {
+        const faceChat = conversation.faceChat;
+
+        if (!faceChat?.required || faceChat.status !== "pending") {
             return sendError(res, 409, "Face-to-Chat faol emas.");
         }
 
@@ -4768,10 +4767,6 @@ app.post(
 
         if (!faceChat?.required || faceChat.status !== "pending") {
             return sendError(res, 409, "Face-to-Chat faol emas.");
-        }
-
-        if (await expireFaceChatIfNeeded(conversation)) {
-            return sendError(res, 410, "Taklif muddati tugagan.");
         }
 
         const myId = String(req.user._id);
