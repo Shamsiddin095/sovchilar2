@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="uz">
 <head>
@@ -14,7 +13,7 @@
     >
 
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="./live-rooms/live-rooms.css">
+    <link rel="stylesheet" href="./live-rooms/live-rooms.css?v=20261214-2">
 <link
         rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
@@ -1058,11 +1057,11 @@
 
                 <label>Yosh oralig‘i</label>
                 <div class="filter-age-controls">
-                    <div class="filter-age-readout"><span><b id="filterAgeMinValue">18</b> yoshdan</span><span><b id="filterAgeMaxValue">100</b> yoshgacha</span></div>
+                    <div class="filter-age-readout"><span><b id="filterAgeMinValue">1</b> yoshdan</span><span><b id="filterAgeMaxValue">100</b> yoshgacha</span></div>
                     <label class="filter-age-slider-label" for="filterAgeMinSlider">Eng kichik yosh</label>
-                    <input type="range" id="filterAgeMinSlider" min="18" max="100" value="18" aria-label="Eng kichik yosh">
+                    <input type="range" id="filterAgeMinSlider" min="1" max="100" value="1" aria-label="Eng kichik yosh">
                     <label class="filter-age-slider-label" for="filterAgeMaxSlider">Eng katta yosh</label>
-                    <input type="range" id="filterAgeMaxSlider" min="18" max="100" value="100" aria-label="Eng katta yosh">
+                    <input type="range" id="filterAgeMaxSlider" min="1" max="100" value="100" aria-label="Eng katta yosh">
                     <input type="hidden" id="filterAgeMin" name="ageMin">
                     <input type="hidden" id="filterAgeMax" name="ageMax">
                 </div>
@@ -1210,15 +1209,15 @@
             <div class="form-group profile-wizard-step" data-step-title="Yoshingiz" data-step-prompt="Yoshingizni kiriting">
                 <label for="editProfileAge">Yoshingiz</label>
                 <div class="profile-age-slider-wrap">
-                    <output class="profile-age-value" id="profileAgeValue" for="editProfileAgeSlider">18</output>
-                    <input type="range" id="editProfileAgeSlider" min="18" max="100" step="1" value="18" required aria-label="Yoshingizni slayderda tanlang">
-                    <div class="profile-age-range-labels"><span>18 yosh</span><span>100 yosh</span></div>
+                    <output class="profile-age-value" id="profileAgeValue" for="editProfileAgeSlider">1</output>
+                    <input type="range" id="editProfileAgeSlider" min="1" max="100" step="1" value="1" required aria-label="Yoshingizni slayderda tanlang">
+                    <div class="profile-age-range-labels"><span>1 yosh</span><span>100 yosh</span></div>
                 </div>
                 <input
                     type="number"
                     id="editProfileAge"
                     name="age"
-                    min="18"
+                    min="1"
                     max="100"
                     required
                     class="profile-wizard-native-select"
@@ -1558,7 +1557,7 @@
 <script src="https://chatme-bice.vercel.app/socket.io/socket.io.js"></script>
 <script src="./main.bundle.js"></script>
 <script src="./live-rooms/livekit.bundle.js"></script>
-<script src="./live-rooms/live-rooms.js"></script>
+<script src="./live-rooms/live-rooms.js?v=20261214-2"></script>
 
 </body>
 </html>

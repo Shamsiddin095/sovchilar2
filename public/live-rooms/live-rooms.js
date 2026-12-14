@@ -31,7 +31,12 @@
         liveKitRoom: null,
         liveKitRoomId: null,
         liveKitAudioElements: new Map(),
+        mediaPermissionRequested: false,
+        mediaPermissionStatus: null,
+        mediaPermissionStream: null,
         roomHeartbeatInterval: null,
+        cameraEnabled: false,
+        microphoneEnabled: false,
         doorAudio: { open: null, close: null }
     };
 
@@ -295,6 +300,8 @@
                 if (action === "refresh") await loadRooms();
                 if (action === "visit-room") await visitRoom(button);
                 if (action === "leave") await leaveRoom();
+                if (action === "toggle-microphone") await toggleRoomMicrophone(button);
+                if (action === "toggle-camera") await toggleRoomCamera(button);
             } catch (error) {
                 toast(error.message, true);
             }
@@ -363,8 +370,13 @@
                 const buttonText = isParticipant ? "Suhbatga qaytish" : inAnotherRoom ? "Avval xonadan chiqing" : full ? "Xona band" : "Tashrif buyurish";
                 const buttonDisabled = full || inAnotherRoom ? "disabled" : "";
                 const visualName = escapeHTML(room.title || "Live xona");
-                const doorOrder = Math.max(1, Number(room.sortOrder) || 1);
-                const doorTheme = ((doorOrder - 1) % 10) + 1;
+                const availableDoorDesign = capacity === 2
+                    ? "04"
+                    : capacity === 4
+                        ? "02"
+                        : "03";
+                const closedDoorUrl = `/images/room-doors/new-${availableDoorDesign}-closed.png`;
+                const openDoorUrl = `/images/room-doors/new-${availableDoorDesign}-open.png`;
                 const occupants = (room.previewParticipants || []).slice(0, capacity);
                 const renderOccupant = participant => {
                     const avatarUrl = liveRoomAvatarUrl(participant);
@@ -378,14 +390,14 @@
 
                 return `
                     <article class="lr-room-card lr-fixed-room-card ${full ? "is-full" : ""}" data-room-id="${escapeHTML(id)}">
-                        <div class="lr-room-door-stage lr-door-theme-${doorTheme}" aria-label="${occupied} ta qatnashchi, ${free} ta bo‘sh joy">
-                            <div class="lr-door-warm-light"></div>
+                        <div class="lr-room-door-stage lr-png-door" data-door-stage
+                            data-closed-door="${closedDoorUrl}" data-open-door="${openDoorUrl}"
+                            aria-label="${visualName}, ${occupied} ta qatnashchi, ${free} ta bo‘sh joy">
+                            <img class="lr-door-png lr-door-png-closed" src="${closedDoorUrl}" alt="" loading="lazy" draggable="false">
+                            <img class="lr-door-png lr-door-png-open" src="${openDoorUrl}" alt="" loading="lazy" draggable="false">
+                            <div class="lr-door-open-glow"></div>
                             ${leftOccupants ? `<div class="lr-door-occupants lr-door-occupants-left" aria-label="Chap tomondagi qatnashchilar">${leftOccupants}</div>` : ""}
                             ${rightOccupants ? `<div class="lr-door-occupants lr-door-occupants-right" aria-label="O‘ng tomondagi qatnashchilar">${rightOccupants}</div>` : ""}
-                            <div class="lr-door-frame">
-                                <div class="lr-door-panel lr-door-left"></div>
-                                <div class="lr-door-panel lr-door-right"></div>
-                            </div>
                             <span class="lr-room-capacity-pill"><i class="fa-solid fa-users"></i> ${capacity} kishilik</span>
                             <span class="lr-door-status ${full ? "is-full" : inAnotherRoom ? "is-other" : "is-open"}">${status}</span>
                         </div>
@@ -483,32 +495,82 @@
     function attachLiveKitTrack(track, participant, isLocal = false) {
         if (!track || !participant) return;
 
+        const room = state.liveKitRoom;
+        const participantIdentity = String(participant.identity || participant.userId || "");
+        const localIdentity = String(room?.localParticipant?.identity || "");
+        const isDefinitelyLocal = isLocal || participant === room?.localParticipant ||
+            (localIdentity && participantIdentity === localIdentity);
+
         if (track.kind === "video") {
-            const video = findVideoElement(participant.identity);
+            const video = findVideoElement(participantIdentity);
             if (!video) return;
 
+            try { track.detach(video); } catch (_) {}
             track.attach(video);
             video.autoplay = true;
             video.playsInline = true;
-            video.muted = isLocal || Boolean(video.closest(".lr-open-room-card"));
+            video.muted = true;
             video.play().catch(() => {});
             video.closest(".lr-seat")?.classList.add("has-video");
             return;
         }
 
         if (track.kind === "audio") {
-            const key = String(track.sid || track.mediaStreamTrack?.id || participant.identity);
-            if (state.liveKitAudioElements.has(key)) return;
+            if (isDefinitelyLocal) {
+                try { track.detach(); } catch (_) {}
+                return;
+            }
+
+            const key = String(track.sid || track.mediaStreamTrack?.id || participantIdentity);
+            if (!key || state.liveKitAudioElements.has(key)) return;
 
             const audio = track.attach();
             audio.autoplay = true;
             audio.playsInline = true;
+            audio.muted = false;
+            audio.volume = 1;
             audio.dataset.livekitAudio = key;
             document.body.appendChild(audio);
             state.liveKitAudioElements.set(key, audio);
             audio.play().catch(() => {
-                console.warn("[LIVE ROOMS] Audio autoplay brauzer tomonidan cheklangan.");
+                console.warn("[LIVE ROOMS] Remote audio autoplay cheklangan.");
             });
+        }
+    }
+
+    async function toggleRoomMicrophone(button) {
+        const room = state.liveKitRoom;
+        if (!room?.localParticipant) return;
+
+        const enabled = !room.localParticipant.isMicrophoneEnabled;
+        await room.localParticipant.setMicrophoneEnabled(enabled, {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+        });
+        state.microphoneEnabled = enabled;
+        if (button) {
+            button.classList.toggle("is-off", !enabled);
+            button.setAttribute("aria-pressed", enabled ? "true" : "false");
+            button.innerHTML = enabled
+                ? '<i class="fa-solid fa-microphone"></i> Mikrofon'
+                : '<i class="fa-solid fa-microphone-slash"></i> Mikrofon o\'chik';
+        }
+    }
+
+    async function toggleRoomCamera(button) {
+        const room = state.liveKitRoom;
+        if (!room?.localParticipant) return;
+
+        const enabled = !room.localParticipant.isCameraEnabled;
+        await room.localParticipant.setCameraEnabled(enabled);
+        state.cameraEnabled = enabled;
+        if (button) {
+            button.classList.toggle("is-off", !enabled);
+            button.setAttribute("aria-pressed", enabled ? "true" : "false");
+            button.innerHTML = enabled
+                ? '<i class="fa-solid fa-video"></i> Kamera'
+                : '<i class="fa-solid fa-video-slash"></i> Kamera o\'chik';
         }
     }
 
@@ -536,11 +598,14 @@
         const room = state.liveKitRoom;
         state.liveKitRoom = null;
         state.liveKitRoomId = null;
+        state.cameraEnabled = false;
+        state.microphoneEnabled = false;
 
         for (const audio of state.liveKitAudioElements.values()) {
             audio.remove();
         }
         state.liveKitAudioElements.clear();
+        document.querySelectorAll("audio[data-livekit-audio]").forEach(audio => audio.remove());
 
         if (room) {
             try {
@@ -589,7 +654,12 @@
 
             liveRoom = new sdk.Room({
                 adaptiveStream: true,
-                dynacast: true
+                dynacast: true,
+                audioCaptureDefaults: {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true
+                }
             });
 
             state.liveKitRoom = liveRoom;
@@ -599,8 +669,19 @@
                 attachLiveKitTrack(track, participant, false);
             });
 
-            liveRoom.on(sdk.RoomEvent.TrackUnsubscribed, track => {
-                track.detach();
+            liveRoom.on(sdk.RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
+                if (track.kind === "video" && participant) {
+                    const identity = String(participant.identity || "");
+                    const video = findVideoElement(identity);
+                    if (video) {
+                        track.detach(video);
+                        video.srcObject = null;
+                        video.closest(".lr-seat")?.classList.remove("has-video");
+                    }
+                } else {
+                    track.detach();
+                }
+
                 const key = String(track.sid || track.mediaStreamTrack?.id || "");
                 const audio = state.liveKitAudioElements.get(key);
 
@@ -620,12 +701,31 @@
 
             if (tokenData.canPublish) {
                 await liveRoom.localParticipant.setCameraEnabled(true);
-                await liveRoom.localParticipant.setMicrophoneEnabled(true);
+                await liveRoom.localParticipant.setMicrophoneEnabled(true, {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true
+                });
+                state.cameraEnabled = true;
+                state.microphoneEnabled = true;
             }
 
             syncLiveKitTracks();
         } catch (error) {
             await cleanupLiveKit();
+
+            const permissionDenied = error.name === "NotAllowedError" ||
+                error.name === "PermissionDeniedError" ||
+                /permission|ruxsat/i.test(error.message || "");
+
+            if (permissionDenied) {
+                const permission = await ensureMediaPermissions({ announce: true });
+                const permissionError = new Error(permission.granted
+                    ? "Kamera/mikrofon ruxsati berildi. LiveKit ulanishini qayta urining."
+                    : "Kamera yoki mikrofon ruxsati berilmadi. Ilova yoki brauzer sozlamalaridan ruxsatni yoqing.");
+                permissionError.code = "MEDIA_PERMISSION_DENIED";
+                throw permissionError;
+            }
 
             let refundResult = null;
             try {
@@ -786,7 +886,11 @@
                     await connectLiveKit(roomId, result);
                 } catch (error) {
                     if (String(state.currentRoomId || "") === String(roomId)) {
-                        leaveRoomScreen(error.message, true);
+                        if (error.code === "MEDIA_PERMISSION_DENIED") {
+                            toast(error.message, true);
+                        } else {
+                            leaveRoomScreen(error.message, true);
+                        }
                     }
                     return;
                 }
@@ -967,7 +1071,11 @@
             await connectLiveKit(id, result);
         } catch (error) {
             if (String(state.currentRoomId || "") === String(id)) {
-                leaveRoomScreen(error.message, true);
+                if (error.code === "MEDIA_PERMISSION_DENIED") {
+                    toast(error.message, true);
+                } else {
+                    leaveRoomScreen(error.message, true);
+                }
             }
         }
     }
@@ -1032,6 +1140,15 @@
                 </div>
                 ${liveContent}
                 <div class="lr-detail-actions">
+                    ${isParticipant ? `
+                    <button class="lr-secondary-btn ${state.microphoneEnabled ? "" : "is-off"}" type="button" data-action="toggle-microphone" aria-pressed="${state.microphoneEnabled}">
+                        <i class="fa-solid ${state.microphoneEnabled ? "fa-microphone" : "fa-microphone-slash"}"></i>
+                        ${state.microphoneEnabled ? "Mikrofon" : "Mikrofon o'chik"}
+                    </button>
+                    <button class="lr-secondary-btn ${state.cameraEnabled ? "" : "is-off"}" type="button" data-action="toggle-camera" aria-pressed="${state.cameraEnabled}">
+                        <i class="fa-solid ${state.cameraEnabled ? "fa-video" : "fa-video-slash"}"></i>
+                        ${state.cameraEnabled ? "Kamera" : "Kamera o'chik"}
+                    </button>` : ""}
                     <button class="lr-secondary-btn lr-danger" data-action="leave"><i class="fa-solid fa-door-closed"></i> Xonadan chiqish</button>
                 </div>
             </div>`;
@@ -1097,6 +1214,61 @@
                 closedDoor.classList.remove("is-opening");
             }, 220);
         }
+    }
+
+    async function ensureMediaPermissions({ announce = true } = {}) {
+        if (!navigator.mediaDevices?.getUserMedia) {
+            return { granted: false, error: "MediaDevices brauzerda mavjud emas." };
+        }
+
+        if (state.mediaPermissionStatus === "granted") {
+            return { granted: true, stream: null };
+        }
+
+        if (state.mediaPermissionRequested && state.mediaPermissionStatus === "requesting") {
+            return { granted: false, error: "Ruxsat so'rovi davom etmoqda." };
+        }
+
+        state.mediaPermissionRequested = true;
+        state.mediaPermissionStatus = "requesting";
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: "user",
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 }
+                },
+                audio: {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true
+                }
+            });
+            state.mediaPermissionStatus = "granted";
+            stream.getTracks().forEach(track => track.stop());
+            state.mediaPermissionStream = null;
+            return { granted: true, stream: null };
+        } catch (error) {
+            state.mediaPermissionStatus = "denied";
+            if (announce) {
+                toast("Kamera yoki mikrofon ruxsati berilmadi. Brauzer yoki ilova sozlamalaridan ruxsatni yoqing.", true);
+            }
+            return { granted: false, error: error?.message || "Media ruxsatlari berilmadi." };
+        }
+    }
+
+    (async () => {
+        // Ilk yuklanishda kamera va mikrofon ruxsatini so'rash
+        await ensureMediaPermissions();
+    })();
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", () => {
+            ensureMediaPermissions({ announce: false }).catch(() => {});
+        }, { once: true });
+    } else {
+        ensureMediaPermissions({ announce: false }).catch(() => {});
     }
 
     nav.addEventListener("click", openPage);

@@ -905,6 +905,7 @@ const imageUrl = rawImageUrl
                 ? "Ovozli xabar (endi qo‘llab-quvvatlanmaydi)"
                 : message.text || message.content || "",
 
+        text: messageType === "image" ? String(message.text || "").trim() : (message.text || message.content || ""),
         imageUrl,
         callData: message.callData || null,
         createdAt: message.createdAt || new Date().toISOString(),
@@ -1895,7 +1896,7 @@ async function startTelegramRegistration() {
     } catch (error) {
         console.error("Registration start error:", error);
         showNotification(
-            error.message || "Telegram tasdiqlashini boshlashda xatolik.",
+            error.message || "Telegram tasdiqlashni boshlashda xatolik.",
             "error"
         );
     } finally {
@@ -1966,10 +1967,11 @@ async function handleRegister(event) {
 
         showNotification("Sovchilar hisobingiz muvaffaqiyatli yaratildi!");
 
+        state.requireProfileCompletion = true;
         initializeSocketConnection();
         initializePushNotifications();
         await loadUsersFromServer();
-
+        await openMyProfileEditor();
     } catch (error) {
         console.error("Registration complete error:", error);
         showNotification(
@@ -2087,7 +2089,6 @@ async function handlePasswordReset(event) {
         document.getElementById("forgotCode").required = false;
         document.getElementById("forgotNewPassword").required = false;
         document.getElementById("forgotConfirmPassword").required = false;
-
         setAuthMode("login");
 
         showNotification(
@@ -2695,7 +2696,7 @@ async function uploadDiamondReceipt() {
 
         clearDiamondReceiptPreview();
         setDiamondPaymentNotice(
-            "Chek yuborildi. HamyonAPI to‘lov tasdig‘i avtomatik kutilmoqda.",
+            "Chek yuborildi. HamyonAPI to‘lov tasdiqlandi. Balans yangilanmoqda.",
             "success"
         );
         renderDiamondPaymentOrder(result.order, result.serverNow);
@@ -3507,7 +3508,7 @@ function isProfileComplete(user) {
     return Boolean(
         user &&
         Number.isInteger(age) &&
-        age >= 18 &&
+        age >= 1 &&
         age <= 100 &&
         ["male", "female", "other"].includes(user.gender) &&
         String(user.region || "").trim() &&
@@ -4292,7 +4293,7 @@ function openFilterModal() {
     }
     const minSlider = document.getElementById("filterAgeMinSlider");
     const maxSlider = document.getElementById("filterAgeMaxSlider");
-    minSlider.value = state.filters.ageMin || 18;
+    minSlider.value = state.filters.ageMin || 1;
     maxSlider.value = state.filters.ageMax || 100;
     DOM.filterAgeMin.value = state.filters.ageMin || "";
     DOM.filterAgeMax.value = state.filters.ageMax || "";
@@ -4394,17 +4395,17 @@ function applyFilters(event) {
 
     if (
         nextFilters.ageMin &&
-        Number(nextFilters.ageMin) < 18
+        Number(nextFilters.ageMin) < 1
     ) {
-        showNotification("Yosh chegarasi 18 dan boshlanadi.", "error");
+        showNotification("Yosh 1 dan boshlanadi.", "error");
         return;
     }
 
     if (
         nextFilters.ageMax &&
-        Number(nextFilters.ageMax) < 18
+        Number(nextFilters.ageMax) < 1
     ) {
-        showNotification("Yosh chegarasi 18 dan boshlanadi.", "error");
+        showNotification("Yosh 1 dan boshlanadi.", "error");
         return;
     }
 
@@ -4441,7 +4442,7 @@ function resetFilters() {
     };
     DOM.filterAgeMin.value = "";
     DOM.filterAgeMax.value = "";
-    document.getElementById("filterAgeMinSlider").value = 18;
+    document.getElementById("filterAgeMinSlider").value = 1;
     document.getElementById("filterAgeMaxSlider").value = 100;
     syncFilterAgeRange(false);
     updateDistrictOptions();
@@ -4790,7 +4791,7 @@ function bindAuthEvents() {
     document.getElementById("requestTelegramCode")
         ?.addEventListener("click", startTelegramRegistration);
 
-    document.getElementById("forgotPasswordForm")
+    DOM.forgotPasswordForm
         ?.addEventListener("submit", handlePasswordReset);
 
     document.getElementById("forgotRequestCode")
@@ -5638,7 +5639,7 @@ updateAuthInterface();
         // Formani joriy ma'lumotlar bilan to'ldirish
         DOM.editProfileName.value = user.name || "";
         const ageSlider = document.getElementById("editProfileAgeSlider");
-        ageSlider.value = user.age || 18;
+        ageSlider.value = user.age || 1;
         DOM.editProfileAge.value = ageSlider.value;
         document.getElementById("profileAgeValue").value = `${ageSlider.value} yosh`;
         DOM.editProfileGender.value = user.gender || "male";
@@ -5786,7 +5787,7 @@ function advanceProfileWizard(direction) {
             const message = field.validity.valueMissing
                 ? "Iltimos, ma’lumotni to‘ldiring."
                 : field.validity.rangeUnderflow
-                    ? "Yosh kamida 18 bo‘lishi kerak."
+                    ? "Yosh kamida 1 bo‘lishi kerak."
                     : field.validity.rangeOverflow
                         ? "Kiritilgan qiymat ruxsat etilgan chegaradan oshdi."
                         : "Iltimos, to‘g‘ri ma’lumot kiriting.";
@@ -6006,34 +6007,30 @@ async function initializeApp() {
 
     switchTab("people");
 
-    // Avval demo interfeysni ko'rsatamiz.
     updateAuthInterface();
 
     renderPeople();
     renderOnlineUsers();
     renderChats();
 
-    // Keyin backend sessiyasini tekshiramiz.
-    // Backend sessiyasini tekshiramiz.
-await restoreSession();
-if (!state.isAuthenticated) {
-    restorePendingRegistrationState();
-}
-if (state.isAuthenticated) {
-    initializeSocketConnection();
-}
+    await restoreSession();
+    if (!state.isAuthenticated) {
+        restorePendingRegistrationState();
+    }
+    if (state.isAuthenticated) {
+        initializeSocketConnection();
+    }
     initializePushNotifications();
 
-await loadUsersFromServer();
+    await loadUsersFromServer();
 
-// Interfeysni yangilaymiz.
-updateAuthInterface();
+    updateAuthInterface();
 
-renderPeople();
-renderOnlineUsers();
-renderChats();
+    renderPeople();
+    renderOnlineUsers();
+    renderChats();
 
-console.log("Muloq frontend ishga tushdi.");
+    console.log("Muloq frontend ishga tushdi.");
 }
 
 

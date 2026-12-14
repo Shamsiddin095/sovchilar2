@@ -5,6 +5,7 @@ import "dotenv/config";
 import express from "express";
 import http from "node:http";
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import mongoose from "mongoose";
@@ -57,9 +58,22 @@ const JWT_SECRET = process.env.JWT_SECRET;
 
 let firebaseServiceAccount = null;
 try {
-    firebaseServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT
-        ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
-        : null;
+    if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+        firebaseServiceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+    } else {
+        const credentialPath = process.env.GOOGLE_APPLICATION_CREDENTIALS
+            ? path.resolve(process.env.GOOGLE_APPLICATION_CREDENTIALS)
+            : path.join(__dirname, "firebase-service-account.json");
+
+        try {
+            firebaseServiceAccount = JSON.parse(readFileSync(credentialPath, "utf8"));
+            console.log("[FCM] Local Firebase service account topildi:", credentialPath);
+        } catch (error) {
+            if (error?.code !== "ENOENT") {
+                console.error("[FCM] Firebase service account faylini o‘qib bo‘lmadi:", error.message);
+            }
+        }
+    }
 } catch (error) {
     console.error("[FCM] FIREBASE_SERVICE_ACCOUNT JSON noto'g'ri:", error.message);
 }
@@ -606,7 +620,7 @@ const userSchema = new mongoose.Schema({
 
     age: {
         type: Number,
-        min: 18,
+        min: 1,
         max: 100,
     },
 
@@ -2147,7 +2161,7 @@ app.post(
             })
         ) {
             await PendingRegistration.deleteOne({ _id: pending._id });
-            return sendError(res, 409, "Login yoki Telegram akkaunt avval ishlatilgan.");
+            return sendError(res, 409, "Login yoki Telegram akkaunti avval ishlatilgan.");
         }
 
         let user;
@@ -2371,7 +2385,6 @@ app.post(
         }
 
         // Shu hisob uchun qolgan tiklash kodlarini ham bekor qilamiz.
-        await PasswordReset.deleteMany({ userId: reset.userId });
 
         await sendTelegramMessage(
             reset.chatId,
@@ -3215,7 +3228,7 @@ app.put(
         if (req.body.age !== undefined) {
             const age = Number(req.body.age);
 
-            if (!Number.isInteger(age) || age < 18 || age > 100) {
+            if (!Number.isInteger(age) || age < 1 || age > 100) {
                 return sendError(res, 400, "Yosh noto'g'ri.");
             }
 
@@ -3355,12 +3368,12 @@ app.get(
             district = "",
             intention = "",
             language = "",
-            ageMin = 18,
+            ageMin = 1,
             ageMax = 100,
             online = ""
         } = req.query;
 
-        const minAge = Math.max(18, Number(ageMin) || 18);
+        const minAge = Math.max(1, Number(ageMin) || 1);
         const maxAge = Math.min(100, Number(ageMax) || 100);
 
         if (minAge > maxAge) {
@@ -3492,7 +3505,7 @@ function isProfileComplete(user) {
     return Boolean(
         user &&
         Number.isInteger(age) &&
-        age >= 18 &&
+        age >= 1 &&
         age <= 100 &&
         ["male", "female", "other"].includes(user.gender) &&
         String(user.region || "").trim() &&
@@ -4414,361 +4427,6 @@ app.post(
             return sendError(res, 409, "Face-to-Chat faol emas.");
         }
 
-        if (await expireFaceChatIfNeeded(conversation)) {
-            return sendError(res, 410, "Taklif muddati tugagan.");
-        }
-
-        const participant = conversation.faceChat.participants.find(
-            item => String(item.user?._id || item.user) === String(req.user._id)
-        );
-
-        if (!participant) {
-            return sendError(res, 403, "Face-to-Chat ishtirokchisi emassiz.");
-        }
-
-        if (participant.videoKey) {
-            return sendError(res, 409, "Video avval tasdiqlangan.");
-        }
-
-        if (!participant.pendingVideoKey) {
-            return sendError(res, 409, "Tasdiqlanishi kerak bo'lgan video topilmadi.");
-        }
-
-        const otherUser = conversation.participants.find(
-            id => String(id) !== String(req.user._id)
-        );
-
-        if (!otherUser || await usersAreBlocked(req.user._id, otherUser)) {
-            return sendError(res, 403, "Video tasdiqlash mumkin emas.");
-        }
-
-        const head = await getR2Client().send(
-            new HeadObjectCommand({
-                Bucket: process.env.DEFAULT_BUCKET,
-                Key: participant.pendingVideoKey
-            })
-        );
-
-        const size = Number(head.ContentLength || 0);
-        const type = String(head.ContentType || "").toLowerCase();
-
-        if (
-            size <= 0 ||
-            size > 15 * 1024 * 1024 ||
-            !["video/webm", "video/mp4"].includes(type)
-        ) {
-            return sendError(res, 400, "Video hajmi yoki formati noto'g'ri.");
-        }
-
-        const hasEarlierVideo = conversation.faceChat.participants.some(
-            item => Boolean(item.videoKey)
-        );
-
-        if (!hasEarlierVideo) {
-            conversation.faceChat.startedBy = req.user._id;
-        }
-
-        participant.videoKey = participant.pendingVideoKey;
-        participant.pendingVideoKey = "";
-        participant.videoUploadedAt = new Date();
-
-        // FACE-TO-CHAT: yangi video uchun qabul qiluvchining unread hisoblagichi
-        const receiverKey = String(otherUser);
-        const previousUnread = conversation.unreadCounts.get(receiverKey) || 0;
-        conversation.unreadCounts.set(receiverKey, previousUnread + 1);
-
-        await conversation.save();
-
-        // FACE-TO-CHAT: ikkinchi ishtirokchiga video tayyorligi haqida xabar
-        io.to(`user:${String(otherUser)}`).emit("face-chat:video-ready", {
-            conversationId: String(conversation._id),
-            senderId: String(req.user._id),
-            createdAt: participant.videoUploadedAt
-        });
-
-        res.json({
-            success: true,
-            message: "Video R2 omborida tekshirildi va saqlandi."
-        });
-    })
-);
-
-
- // ======================================================
- // FACE-TO-CHAT — PRIVATE VIDEO VIEW URL
- // ======================================================
-
-app.get(
-    "/api/face-chat/:conversationId/video/:userId",
-    requireAuth,
-    asyncHandler(async (req, res) => {
-        if (!isProfileComplete(req.user)) {
-            return sendError(res, 403, "Videoni ko'rishdan oldin profilingizni to'liq to'ldiring.");
-        }
-
-        const { conversationId, userId: targetUserId } = req.params;
-        const viewerId = String(req.user._id);
-
-        if (
-            !isValidObjectId(conversationId) ||
-            !isValidObjectId(targetUserId)
-        ) {
-            return sendError(res, 400, "ID noto'g'ri.");
-        }
-
-        const conversation = await Conversation.findOne({
-            _id: conversationId,
-            participants: req.user._id
-        });
-
-        if (!conversation) {
-            return sendError(res, 404, "Suhbat topilmadi.");
-        }
-
-        if (
-            !conversation.faceChat?.required ||
-            !["pending", "unlocked"].includes(conversation.faceChat.status)
-        ) {
-            return sendError(res, 403, "Face-to-Chat video ko'rish uchun mavjud emas.");
-        }
-
-        if (await expireFaceChatIfNeeded(conversation)) {
-            return sendError(res, 410, "Taklif muddati tugagan.");
-        }
-
-        const isTargetParticipant = conversation.participants.some(
-            id => String(id) === String(targetUserId)
-        );
-
-        if (!isTargetParticipant) {
-            return sendError(res, 403, "Bu foydalanuvchi suhbat ishtirokchisi emas.");
-        }
-
-        if (
-            viewerId !== String(targetUserId) &&
-            await usersAreBlocked(req.user._id, targetUserId)
-        ) {
-            return sendError(res, 403, "Bloklangan foydalanuvchi videosini ko'rib bo'lmaydi.");
-        }
-
-        const targetParticipant = conversation.faceChat.participants.find(
-            item => String(item.user?._id || item.user) === String(targetUserId)
-        );
-
-        if (!targetParticipant?.videoKey) {
-            return sendError(res, 404, "Suhbatdoshingiz videosi hali yuborilmagan.");
-        }
-
-        const extension = targetParticipant.videoKey.toLowerCase().endsWith(".mp4")
-            ? "video/mp4"
-            : "video/webm";
-
-        const command = new GetObjectCommand({
-            Bucket: process.env.DEFAULT_BUCKET,
-            Key: targetParticipant.videoKey,
-            ResponseContentType: extension,
-            ResponseCacheControl: "private, no-store"
-        });
-
-        const videoUrl = await getSignedUrl(
-            getR2Client(),
-            command,
-            { expiresIn: 180 }
-        );
-
-        res.json({
-            success: true,
-            videoUrl,
-            expiresIn: 180
-        });
-    })
-);
-
-
- // ======================================================
- // FACE-TO-CHAT — PARTICIPANT STATUS
- // ======================================================
-
-app.get(
-    "/api/face-chat/:conversationId/status",
-    requireAuth,
-    asyncHandler(async (req, res) => {
-        if (!isProfileComplete(req.user)) {
-            return sendError(res, 403, "Face-to-Chat holatini ko'rishdan oldin profilingizni to'liq to'ldiring.");
-        }
-
-        const conversationId = req.params.conversationId;
-
-        if (!isValidObjectId(conversationId)) {
-            return sendError(res, 400, "Suhbat ID noto'g'ri.");
-        }
-
-        const conversation = await Conversation.findOne({
-            _id: conversationId,
-            participants: req.user._id
-        });
-
-        if (!conversation) {
-            return sendError(res, 404, "Suhbat topilmadi.");
-        }
-
-        const faceChat = conversation.faceChat;
-
-        if (!faceChat?.required) {
-            return sendError(res, 404, "Face-to-Chat talab qilinmaydi.");
-        }
-
-        if (faceChat.status === "pending") {
-            await expireFaceChatIfNeeded(conversation);
-        }
-
-        const myId = String(req.user._id);
-
-        const mine = faceChat.participants.find(
-            item => String(item.user?._id || item.user) === myId
-        );
-
-        const theirs = faceChat.participants.find(
-            item => String(item.user?._id || item.user) !== myId
-        );
-
-        if (!mine || !theirs) {
-            return sendError(res, 409, "Face-to-Chat ishtirokchilari to'liq emas.");
-        }
-
-        if (await usersAreBlocked(req.user._id, theirs.user)) {
-            return sendError(res, 403, "Bloklangan foydalanuvchi bilan tanishuv davom ettirilmaydi.");
-        }
-
-        res.json({
-            success: true,
-            faceChat: {
-                status: faceChat.status,
-                expiresAt: faceChat.expiresAt,
-                isInitiator: String(faceChat.startedBy?._id || faceChat.startedBy) === myId,
-                mine: {
-                    videoUploaded: Boolean(mine.videoKey),
-                    videoUploadedAt: mine.videoUploadedAt,
-                    viewedTheirVideo: Boolean(mine.viewedAt),
-                    consented: Boolean(mine.consentAt)
-                },
-                theirs: {
-                    videoUploaded: Boolean(theirs.videoKey),
-                    videoUploadedAt: theirs.videoUploadedAt,
-                    viewedTheirVideo: Boolean(theirs.viewedAt),
-                    consented: Boolean(theirs.consentAt)
-                }
-            }
-        });
-    })
-);
-
-
- // ======================================================
- // FACE-TO-CHAT — MARK OPPONENT VIDEO AS VIEWED
- // ======================================================
-
-app.post(
-    "/api/face-chat/:conversationId/viewed",
-    requireAuth,
-    asyncHandler(async (req, res) => {
-        if (!isProfileComplete(req.user)) {
-            return sendError(res, 403, "Videoni ko'rishdan oldin profilingizni to'liq to'ldiring.");
-        }
-
-        const conversationId = req.params.conversationId;
-
-        if (!isValidObjectId(conversationId)) {
-            return sendError(res, 400, "Suhbat ID noto'g'ri.");
-        }
-
-        const conversation = await Conversation.findOne({
-            _id: conversationId,
-            participants: req.user._id
-        });
-
-        if (!conversation) {
-            return sendError(res, 404, "Suhbat topilmadi.");
-        }
-
-        const faceChat = conversation.faceChat;
-
-        if (!faceChat?.required || faceChat.status !== "pending") {
-            return sendError(res, 409, "Face-to-Chat faol emas.");
-        }
-
-        if (await expireFaceChatIfNeeded(conversation)) {
-            return sendError(res, 410, "Taklif muddati tugagan.");
-        }
-
-        const myId = String(req.user._id);
-
-        const mine = faceChat.participants.find(
-            item => String(item.user?._id || item.user) === myId
-        );
-
-        const theirs = faceChat.participants.find(
-            item => String(item.user?._id || item.user) !== myId
-        );
-
-        if (!mine || !theirs || !theirs.videoKey) {
-            return sendError(res, 409, "Suhbatdoshingiz videosi hali mavjud emas.");
-        }
-
-        if (await usersAreBlocked(req.user._id, theirs.user)) {
-            return sendError(res, 403, "Bloklangan foydalanuvchi bilan tanishuv davom ettirilmaydi.");
-        }
-
-        mine.viewedAt = mine.viewedAt || new Date();
-
-        await conversation.save();
-
-        io.to(`user:${String(theirs.user)}`).emit("face-chat:video-viewed", {
-            conversationId: String(conversation._id),
-            viewerId: myId
-        });
-
-        res.json({
-            success: true,
-            viewedAt: mine.viewedAt
-        });
-    })
-);
-
-
- // ======================================================
- // FACE-TO-CHAT — CONSENT AND UNLOCK
- // ======================================================
-
-app.post(
-    "/api/face-chat/:conversationId/consent",
-    requireAuth,
-    asyncHandler(async (req, res) => {
-        if (!isProfileComplete(req.user)) {
-            return sendError(res, 403, "Rozilik berishdan oldin profilingizni to'liq to'ldiring.");
-        }
-
-        const conversationId = req.params.conversationId;
-
-        if (!isValidObjectId(conversationId)) {
-            return sendError(res, 400, "Suhbat ID noto'g'ri.");
-        }
-
-        const conversation = await Conversation.findOne({
-            _id: conversationId,
-            participants: req.user._id
-        });
-
-        if (!conversation) {
-            return sendError(res, 404, "Suhbat topilmadi.");
-        }
-
-        const faceChat = conversation.faceChat;
-
-        if (!faceChat?.required || faceChat.status !== "pending") {
-            return sendError(res, 409, "Face-to-Chat faol emas.");
-        }
-
         const myId = String(req.user._id);
 
         const mine = faceChat.participants.find(
@@ -5110,7 +4768,7 @@ app.get(
             } catch (error) {
                 failed++;
                 console.error(
-                    "[LIVE ROOM EXPIRY] Xonani yakunlash xatosi:",
+                    "[LIVE ROOM EXPIRY] xonani yakunlash xatosi:",
                     String(room._id),
                     error
                 );

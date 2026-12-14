@@ -63,21 +63,6 @@ export function createLiveRoomsService({
     }
 
 
-    async function assertAdultUser(userId) {
-        const user = await User.findById(userId).select("age isActive").lean();
-        if (!user || user.isActive === false) {
-            throw new LiveRoomError("Foydalanuvchi topilmadi.", 401, "USER_NOT_FOUND");
-        }
-        if (!Number.isFinite(Number(user.age)) || Number(user.age) < 18) {
-            throw new LiveRoomError(
-                "Live Rooms bo‘limi faqat 18 yoshdan kattalar uchun.",
-                403,
-                "LIVE_ROOMS_ADULTS_ONLY"
-            );
-        }
-        return user;
-    }
-
     async function getRoom(roomId, session = null) {
         let query = LiveRoom.findById(roomId);
         if (session) query = query.session(session);
@@ -157,7 +142,7 @@ export function createLiveRoomsService({
             throw new LiveRoomError("Xona topilmadi.", 404, "ROOM_NOT_FOUND");
         }
 
-        // Joylar faqat faol participant hujjatlaridan hisoblanadi;
+        // Joylar faqat faol participant hujjatlariidan hisoblanadi;
         // eski/kesilgan sessiondan qolgan array qiymatlari joyni band qilmaydi.
         const occupied = new Set();
 
@@ -512,7 +497,7 @@ export function createLiveRoomsService({
 
                 if (existingOwnerRoom) {
                     throw new LiveRoomError(
-                        "Sizda allaqachon faol xona mavjud.",
+                        "Sizda allaqon faol xona mavjud.",
                         409,
                         "USER_ACTIVE_ROOM_EXISTS"
                     );
@@ -1564,6 +1549,13 @@ export function createLiveRoomsService({
         }
 
         return { room, participant };
+    }
+
+    async function assertAdultUser(userId) {
+        const user = await User.findById(userId).select("isActive").lean();
+        if (!user || user.isActive === false) {
+            throw new LiveRoomError("Foydalanuvchi topilmadi.", 401, "USER_NOT_FOUND");
+        }
     }
 
     return {

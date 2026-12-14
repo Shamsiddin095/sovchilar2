@@ -1639,6 +1639,7 @@
       receiverId: String(receiverId),
       type: messageType,
       content: messageType === "image" ? imageUrl : messageType === "audio" ? "Ovozli xabar (endi qo\u2018llab-quvvatlanmaydi)" : message.text || message.content || "",
+      text: messageType === "image" ? String(message.text || "").trim() : message.text || message.content || "",
       imageUrl,
       callData: message.callData || null,
       createdAt: message.createdAt || (/* @__PURE__ */ new Date()).toISOString(),
@@ -2335,7 +2336,7 @@
     } catch (error) {
       console.error("Registration start error:", error);
       showNotification(
-        error.message || "Telegram tasdiqlashini boshlashda xatolik.",
+        error.message || "Telegram tasdiqlashni boshlashda xatolik.",
         "error"
       );
     } finally {
@@ -2390,9 +2391,11 @@
       document.getElementById("registerOtp").required = false;
       document.getElementById("registerAvatarPreview").src = "https://placehold.co/120x120/e9e5ff/7357f5?text=+";
       showNotification("Sovchilar hisobingiz muvaffaqiyatli yaratildi!");
+      state.requireProfileCompletion = true;
       initializeSocketConnection();
       initializePushNotifications();
       await loadUsersFromServer();
+      await openMyProfileEditor();
     } catch (error) {
       console.error("Registration complete error:", error);
       showNotification(
@@ -2989,7 +2992,7 @@
       );
       clearDiamondReceiptPreview();
       setDiamondPaymentNotice(
-        "Chek yuborildi. HamyonAPI to\u2018lov tasdig\u2018i avtomatik kutilmoqda.",
+        "Chek yuborildi. HamyonAPI to\u2018lov tasdiqlandi. Balans yangilanmoqda.",
         "success"
       );
       renderDiamondPaymentOrder(result.order, result.serverNow);
@@ -3543,7 +3546,7 @@
   function isProfileComplete(user) {
     const age = Number(user?.age);
     return Boolean(
-      user && Number.isInteger(age) && age >= 18 && age <= 100 && ["male", "female", "other"].includes(user.gender) && String(user.region || "").trim() && String(user.district || "").trim() && ["single", "divorced"].includes(user.maritalStatus) && (user.maritalStatus !== "divorced" || ["none", "1", "2", "3", "4", "5+"].includes(user.childrenCount)) && Boolean(user.hasAvatar)
+      user && Number.isInteger(age) && age >= 1 && age <= 100 && ["male", "female", "other"].includes(user.gender) && String(user.region || "").trim() && String(user.district || "").trim() && ["single", "divorced"].includes(user.maritalStatus) && (user.maritalStatus !== "divorced" || ["none", "1", "2", "3", "4", "5+"].includes(user.childrenCount)) && Boolean(user.hasAvatar)
     );
   }
   function openChat(userId) {
@@ -4053,7 +4056,7 @@
     }
     const minSlider = document.getElementById("filterAgeMinSlider");
     const maxSlider = document.getElementById("filterAgeMaxSlider");
-    minSlider.value = state.filters.ageMin || 18;
+    minSlider.value = state.filters.ageMin || 1;
     maxSlider.value = state.filters.ageMax || 100;
     DOM.filterAgeMin.value = state.filters.ageMin || "";
     DOM.filterAgeMax.value = state.filters.ageMax || "";
@@ -4136,12 +4139,12 @@
       intention: DOM.filterIntention.value,
       language: ""
     };
-    if (nextFilters.ageMin && Number(nextFilters.ageMin) < 18) {
-      showNotification("Yosh chegarasi 18 dan boshlanadi.", "error");
+    if (nextFilters.ageMin && Number(nextFilters.ageMin) < 1) {
+      showNotification("Yosh 1 dan boshlanadi.", "error");
       return;
     }
-    if (nextFilters.ageMax && Number(nextFilters.ageMax) < 18) {
-      showNotification("Yosh chegarasi 18 dan boshlanadi.", "error");
+    if (nextFilters.ageMax && Number(nextFilters.ageMax) < 1) {
+      showNotification("Yosh 1 dan boshlanadi.", "error");
       return;
     }
     if (nextFilters.ageMin && nextFilters.ageMax && Number(nextFilters.ageMin) > Number(nextFilters.ageMax)) {
@@ -4167,7 +4170,7 @@
     };
     DOM.filterAgeMin.value = "";
     DOM.filterAgeMax.value = "";
-    document.getElementById("filterAgeMinSlider").value = 18;
+    document.getElementById("filterAgeMinSlider").value = 1;
     document.getElementById("filterAgeMaxSlider").value = 100;
     syncFilterAgeRange(false);
     updateDistrictOptions();
@@ -4367,7 +4370,7 @@
     });
     DOM.registerForm?.addEventListener("submit", handleRegister);
     document.getElementById("requestTelegramCode")?.addEventListener("click", startTelegramRegistration);
-    document.getElementById("forgotPasswordForm")?.addEventListener("submit", handlePasswordReset);
+    DOM.forgotPasswordForm?.addEventListener("submit", handlePasswordReset);
     document.getElementById("forgotRequestCode")?.addEventListener("click", requestPasswordResetCode);
     document.getElementById("forgotPasswordButton")?.addEventListener("click", () => {
       DOM.registerForm.hidden = true;
@@ -5004,7 +5007,7 @@
       }
       DOM.editProfileName.value = user.name || "";
       const ageSlider = document.getElementById("editProfileAgeSlider");
-      ageSlider.value = user.age || 18;
+      ageSlider.value = user.age || 1;
       DOM.editProfileAge.value = ageSlider.value;
       document.getElementById("profileAgeValue").value = `${ageSlider.value} yosh`;
       DOM.editProfileGender.value = user.gender || "male";
@@ -5123,7 +5126,7 @@
     if (direction > 0 && current && !onReview) {
       const field = current.querySelector("input, select, textarea");
       if (field?.required && !field.checkValidity()) {
-        const message = field.validity.valueMissing ? "Iltimos, ma\u2019lumotni to\u2018ldiring." : field.validity.rangeUnderflow ? "Yosh kamida 18 bo\u2018lishi kerak." : field.validity.rangeOverflow ? "Kiritilgan qiymat ruxsat etilgan chegaradan oshdi." : "Iltimos, to\u2018g\u2018ri ma\u2019lumot kiriting.";
+        const message = field.validity.valueMissing ? "Iltimos, ma\u2019lumotni to\u2018ldiring." : field.validity.rangeUnderflow ? "Yosh kamida 1 bo\u2018lishi kerak." : field.validity.rangeOverflow ? "Kiritilgan qiymat ruxsat etilgan chegaradan oshdi." : "Iltimos, to\u2018g\u2018ri ma\u2019lumot kiriting.";
         showProfileWizardError(field, message);
         return;
       }

@@ -461,8 +461,13 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
                 paidOrder = await DiamondPaymentOrder.findOneAndUpdate(
                     {
                         _id: current._id,
+                        userId: current.userId,
                         creditedAt: null,
-                        status: { $ne: "paid" }
+                        paymentProvider: "hamyon",
+                        providerPaymentId: paymentId,
+                        orderId: order.orderId,
+                        cancelledAt: null,
+                        status: { $in: ACTIVE_STATUSES }
                     },
                     {
                         $set: {
@@ -595,9 +600,22 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
             if (["cancel", "cancelled", "canceled", "expired"].includes(status)) {
                 if (!order.creditedAt) {
                     await DiamondPaymentOrder.updateOne(
-                        { _id: order._id, creditedAt: null, status: { $ne: "paid" } },
                         {
-                            $set: { providerStatus: "cancel", status: "cancelled", cancelledAt: new Date() },
+                            _id: order._id,
+                            userId: order.userId,
+                            creditedAt: null,
+                            status: { $in: ["awaiting_payment", "receipt_uploaded", "processing", "pending_verification", "verified"] }
+                        },
+                        {
+                            $set: {
+                                providerStatus: "cancel",
+                                status: "cancelled",
+                                cancelledAt: new Date(),
+                                refundReviewStatus: order.receiptFile?.key ? "manual_review" : "none",
+                                adminNote: order.receiptFile?.key
+                                    ? "Bekor qilishdan oldin chek yuborilgan; pul qaytarilishi alohida tekshirilsin."
+                                    : ""
+                            },
                             $unset: { activeKey: 1 }
                         }
                     );
@@ -679,10 +697,6 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
 
         if (!shopId || !shopKey) {
             return publicError(res, 503, "HamyonAPI sozlamalari to‘liq sozlanmagan.");
-        }
-
-        if (!Number.isFinite(Number(req.user.age)) || Number(req.user.age) < 18) {
-            return publicError(res, 403, "Olmos xaridi 18 yosh va undan kattalar uchun.");
         }
 
         const diamonds = req.body?.diamonds;
@@ -977,37 +991,14 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
 
         // HamyonAPI buyurtmasi: avval provayderdan haqiqiy holatni so'rash.
         if (order.paymentProvider === "hamyon") {
-            const shopKey = String(process.env.HAMYON_SHOP_KEY || "");
+            const shopKey = String(process.env.HAMYON_SHOP_KEY || "").trim();
 
             if (!shopKey || !order.providerPaymentId) {
-                const now = new Date();
-                const updated = await DiamondPaymentOrder.findOneAndUpdate(
-                    {
-                        _id: order._id,
-                        userId: req.user._id,
-                        creditedAt: null,
-                        status: { $in: ["awaiting_payment", "receipt_uploaded", "processing", "pending_verification"] }
-                    },
-                    {
-                        $set: {
-                            status: "cancelled",
-                            providerStatus: "cancel",
-                            cancelledAt: now
-                        },
-                        $unset: { activeKey: 1 }
-                    },
-                    { new: true }
-                );
-
-                if (!updated) return publicError(res, 409, "Buyurtma holati o‘zgargan. Holatni qayta yuklang.");
-
-                return res.json({
-                    success: true,
-                    paid: false,
-                    order: toPublicOrder(updated),
-                    serverNow: new Date()
-                });
+                return publicError(res, 503, "HamyonAPI bilan bog‘lanib bo‘lmadi. Buyurtma holati saqlandi.");
             }
+
+            let response;
+            let payload;
 
             try {
                 const params = new URLSearchParams({
@@ -1015,44 +1006,37 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
                     shop_key: shopKey
                 });
 
-                const response = await fetch("https://hamyon-api.uz/payment/cancel", {
+                response = await fetch("https://hamyon-api.uz/payment/cancel", {
                     method: "POST",
-                    headers: {
-                        "Content-Type": "application/x-www-form-urlencoded"
-                    },
+                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
                     body: params
                 });
+            } catch (error) {
+                console.error("[HAMYON CANCEL]", error?.message || "connection_error");
+                return publicError(res, 502, "HamyonAPI bilan bog‘lanib bo‘lmadi. Buyurtma holati saqlandi.");
+            }
 
-                const payload = await response.json().catch(() => null);
+            try {
+                payload = await response.json();
+            } catch (error) {
+                console.error("[HAMYON CANCEL]", "invalid_json", response.status);
+                return publicError(res, 502, "HamyonAPI javobini o‘qib bo‘lmadi. Buyurtma holati saqlandi.");
+            }
 
-                if (!response.ok || !payload?.status) {
-                    console.error("[HAMYON CANCEL]", "provider_response_invalid", response.status);
-                    const now = new Date();
-                    const updated = await DiamondPaymentOrder.findOneAndUpdate(
-                        {
-                            _id: order._id,
-                            userId: req.user._id,
-                            creditedAt: null,
-                            status: { $in: ["awaiting_payment", "receipt_uploaded", "processing", "pending_verification"] }
-                        },
-                        {
-                            $set: { status: "cancelled", providerStatus: "cancel", cancelledAt: now },
-                            $unset: { activeKey: 1 }
-                        },
-                        { new: true }
-                    );
+            if (!response.ok) {
+                console.error("[HAMYON CANCEL]", "provider_http_error", response.status);
+                return publicError(res, 502, "HamyonAPI bekor qilishni tasdiqlamadi. Buyurtma holati saqlandi.");
+            }
 
-                    if (updated) {
-                        return res.json({ success: true, paid: false, order: toPublicOrder(updated), serverNow: new Date() });
-                    }
+            const providerStatus = String(payload?.status || "").trim().toLowerCase();
 
-                    return publicError(res, 502, "HamyonAPI javobi aniq emas. Buyurtma holatini qayta tekshiring.");
-                }
+            if (!providerStatus) {
+                console.error("[HAMYON CANCEL]", "provider_response_invalid", response.status);
+                return publicError(res, 502, "HamyonAPI javobi aniq emas. Buyurtma holati saqlandi.");
+            }
 
-                const providerStatus = String(payload.status || "").trim().toLowerCase();
-
-                // Bekor qilish so'rovi vaqtida to'lov allaqachon amalga oshgan.
-                if (providerStatus === "paid") {
+            if (providerStatus === "paid") {
+                try {
                     const result = await creditHamyonOrder(
                         order,
                         String(order.providerPaymentId),
@@ -1065,80 +1049,60 @@ export function createDiamondPaymentRouter({ requireAuth, getR2Client, io, sched
                         order: toPublicOrder(result.order),
                         serverNow: new Date()
                     });
+                } catch (error) {
+                    console.error("[HAMYON CANCEL CREDIT]", error?.message || "credit_error");
+                    return publicError(res, 500, "To‘lov holati tasdiqlandi, ammo balansga o‘tkazib bo‘lmadi. Qayta tekshiring.");
                 }
-
-                if (!["cancel", "cancelled", "canceled", "expired"].includes(providerStatus)) {
-                    return publicError(res, 409, "HamyonAPI to‘lovni bekor qilganini tasdiqlamadi.");
-                }
-
-                const now = new Date();
-                const updated = await DiamondPaymentOrder.findOneAndUpdate(
-                    {
-                        _id: order._id,
-                        userId: req.user._id,
-                        creditedAt: null,
-                        status: { $in: ["awaiting_payment", "receipt_uploaded", "processing", "pending_verification"] }
-                    },
-                    {
-                        $set: {
-                            status: "cancelled",
-                            providerStatus: "cancel",
-                            cancelledAt: now,
-                            refundReviewStatus: order.receiptFile?.key ? "manual_review" : "none",
-                            adminNote: order.receiptFile?.key
-                                ? "Bekor qilishdan oldin chek yuborilgan; pul qaytarilishi alohida tekshirilsin."
-                                : ""
-                        },
-                        $unset: { activeKey: 1 }
-                    },
-                    { new: true }
-                );
-
-                if (updated) {
-                    return res.json({
-                        success: true,
-                        paid: false,
-                        order: toPublicOrder(updated),
-                        serverNow: new Date()
-                    });
-                }
-
-                // Callback ayni paytda paid qilib ulgurgan bo'lishi mumkin.
-                const latest = await DiamondPaymentOrder.findById(order._id);
-
-                if (latest?.creditedAt) {
-                    return res.json({
-                        success: true,
-                        paid: true,
-                        order: toPublicOrder(latest),
-                        serverNow: new Date()
-                    });
-                }
-
-                return publicError(res, 409, "Buyurtma holati o‘zgargan. Holatni qayta yuklang.");
-            } catch (error) {
-                console.error("[HAMYON CANCEL]", error?.message || "cancel_error");
-                const now = new Date();
-                const updated = await DiamondPaymentOrder.findOneAndUpdate(
-                    {
-                        _id: order._id,
-                        userId: req.user._id,
-                        creditedAt: null,
-                        status: { $in: ["awaiting_payment", "receipt_uploaded", "processing", "pending_verification"] }
-                    },
-                    {
-                        $set: { status: "cancelled", providerStatus: "cancel", cancelledAt: now },
-                        $unset: { activeKey: 1 }
-                    },
-                    { new: true }
-                );
-
-                if (updated) {
-                    return res.json({ success: true, paid: false, order: toPublicOrder(updated), serverNow: new Date() });
-                }
-
-                return publicError(res, 502, "HamyonAPI bilan bog‘lanib bo‘lmadi. Buyurtma holatini qayta tekshiring.");
             }
+
+            if (!["cancel", "cancelled", "canceled", "expired"].includes(providerStatus)) {
+                return publicError(res, 409, "HamyonAPI to‘lovni bekor qilganini tasdiqlamadi. Buyurtma holati saqlandi.");
+            }
+
+            const now = new Date();
+            const updated = await DiamondPaymentOrder.findOneAndUpdate(
+                {
+                    _id: order._id,
+                    userId: req.user._id,
+                    creditedAt: null,
+                    status: { $in: ["awaiting_payment", "receipt_uploaded", "processing", "pending_verification"] }
+                },
+                {
+                    $set: {
+                        status: "cancelled",
+                        providerStatus: "cancel",
+                        cancelledAt: now,
+                        refundReviewStatus: order.receiptFile?.key ? "manual_review" : "none",
+                        adminNote: order.receiptFile?.key
+                            ? "Bekor qilishdan oldin chek yuborilgan; pul qaytarilishi alohida tekshirilsin."
+                            : ""
+                    },
+                    $unset: { activeKey: 1 }
+                },
+                { new: true }
+            );
+
+            if (updated) {
+                return res.json({
+                    success: true,
+                    paid: false,
+                    order: toPublicOrder(updated),
+                    serverNow: new Date()
+                });
+            }
+
+            const latest = await DiamondPaymentOrder.findById(order._id);
+
+            if (latest?.creditedAt || latest?.status === "paid") {
+                return res.json({
+                    success: true,
+                    paid: true,
+                    order: toPublicOrder(latest),
+                    serverNow: new Date()
+                });
+            }
+
+            return publicError(res, 409, "Buyurtma holati o‘zgargan. Holatni qayta yuklang.");
         }
 
         // Manual to'lovlar uchun avvalgi bekor qilish tartibi saqlanadi.

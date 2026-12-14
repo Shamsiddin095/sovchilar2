@@ -38,11 +38,11 @@ export function attachLiveRoomSockets(io, { User } = {}) {
                 }
 
                 const profile = await User.findById(userId).select("age isActive").lean();
-                if (!profile || profile.isActive === false || !Number.isFinite(Number(profile.age)) || Number(profile.age) < 18) {
+                if (!profile || profile.isActive === false) {
                     return sendSocketError(
                         socket,
-                        "Live Rooms bo‘limi faqat 18 yoshdan kattalar uchun.",
-                        "LIVE_ROOMS_ADULTS_ONLY"
+                        "Foydalanuvchi topilmadi yoki hisob faol emas.",
+                        "LIVE_ROOM_USER_NOT_ALLOWED"
                     );
                 }
 

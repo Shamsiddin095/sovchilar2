@@ -5,8 +5,6 @@ android
 
 # Node.js
 node_modules/
-
-# Log fayllari
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
@@ -20,3 +18,23 @@ Thumbs.db
 
 # Firebase Admin private key
 firebase-service-account.json
+
+# Build va generated fayllar
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/
+android/capacitor-cordova-android-plugins/
+android/SovchiGo_Capacitor_Exact/
+hs_err_pid*.log
+replay_pid*.log
+.kilo/
+
+# Tarixiy nusxalar va vaqtinchalik backup fayllar
+*.bak
+*.backup
+*.backup-*
+*before-*
+*hamyon-backup*
+*backup-brand*
+backups/cleanup-*/
